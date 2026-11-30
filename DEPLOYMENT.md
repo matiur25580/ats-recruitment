@@ -8,7 +8,7 @@ This repository is configured for the following production topology:
 
 ## 1. Deploy the API to Render
 
-1. Push the deployment branch to GitHub and connect the repository in Render.
+1. Merge the reviewed deployment changes into `main` first. Keep Render automatic deploys disabled; the repository owner starts each deployment manually from the Render Dashboard.
 2. Create a Blueprint from the repository root; Render reads `render.yaml` and creates `hireflow-api`.
 3. Set the service's `MONGO_URI` to the Atlas SRV connection string, including the intended database name (for example, `hireflow`). URL-encode special characters in the database username/password.
 4. Set `CORS_ORIGIN` to the exact Vercel production origin, without a trailing slash (for example, `https://your-project.vercel.app`). Add a comma-separated list only if multiple trusted frontend origins are intentionally used.
@@ -31,12 +31,12 @@ Render uses the platform-provided `PORT` and binds to `0.0.0.0`. The Blueprint s
 2. Set **Root Directory** to `client`.
 3. Framework preset: Vite. Build command: `npm run build`. Output directory: `dist`. Install command: `npm ci`.
 4. Add the production environment variable `VITE_API_URL=https://<render-service>.onrender.com/api` (replace with the real Render API origin). Vite variables are embedded into the browser bundle at build time, so this value is an API URL, never a secret.
-5. Deploy. `client/vercel.json` rewrites React Router paths to `index.html`, so refreshing `/login`, `/register`, `/dashboard`, and password reset routes does not return a Vercel 404.
+5. From the Vercel Dashboard, manually deploy the reviewed `main` commit. Keep Git-triggered automatic deployments disabled if you want all releases to remain manual. `client/vercel.json` rewrites React Router paths to `index.html`, so refreshing `/login`, `/register`, `/dashboard`, and password reset routes does not return a Vercel 404.
 6. Copy the final Vercel production origin into Render's `CORS_ORIGIN` and `CLIENT_URL`, then redeploy the API if changed.
 
 ## 4. Render environment variables
 
-The Blueprint creates placeholders for these values:
+The Blueprint creates placeholders for these values and sets `autoDeploy: false`, so a Git push alone will not start a Render deployment:
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -50,7 +50,11 @@ The Blueprint creates placeholders for these values:
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `EMAIL_FROM` | Provider-dependent | Generic SMTP settings; omit host to use Gmail transport |
 | `GEMINI_MODEL` | Optional | Defaults to `gemini-3.5-flash-lite` |
 
-## 5. Production verification checklist
+## 5. Pre-deployment and production verification checklist
+
+Before starting either manual deployment, confirm the intended commit is on `main`, the GitHub Actions CI workflow is green, the Vercel API URL and Render environment values are ready, and no secret has been committed. The Vercel Git integration should also be configured for manual-only deployments if automatic Git deployments are not desired.
+
+
 
 - [ ] Render deploy succeeds and `/ready` returns HTTP 200 with MongoDB connected.
 - [ ] Vercel root and direct route refreshes return the app HTML.
