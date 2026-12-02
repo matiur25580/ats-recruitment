@@ -1,7 +1,7 @@
 # Operational Logging Review
 
 **Review date:** 2026-12-02  
-**Scope:** Backend operational logging, request correlation, controller/provider error paths, and audit-worker diagnostics.  
+**Scope:** Repository-wide operational logging, request correlation, controller/provider error paths, client-side API failure handling, and startup/audit-worker diagnostics.  
 **Review type:** Static source review plus automated redaction regression tests. This is not a penetration test or production log-platform assessment.
 
 ## Changes in this review
@@ -12,7 +12,8 @@
 - The shared logger never serializes error messages or stack traces. Error names and codes are accepted only when they match conservative character/length rules.
 - SMTP delivery failures use the shared safe logger and do not include recipient addresses, subjects, provider response bodies, or raw error messages.
 - Audit outbox worker failures use the same safe error logger.
-- Startup failures no longer print raw error objects.
+- Startup failures no longer print raw error objects; Cloudinary credential-presence console output has been removed.
+- The legacy dashboard no longer prints raw Axios error objects to the browser console; it displays generic user-facing failure messages.
 - Added regression tests for candidate email/resume/token leakage, dynamic URL path redaction, and attacker-controlled error name/code values.
 
 ## Logging contract
