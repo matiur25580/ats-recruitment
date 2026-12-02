@@ -1,3 +1,4 @@
+import { logRequestError } from '../utils/safeLogger';
 import { Response } from 'express';
 import AuditOutbox from '../models/AuditOutbox';
 import { AuthRequest } from '../middlewares/authMiddleware';
@@ -52,7 +53,7 @@ export const getAuditOperations = async (_req: AuthRequest, res: Response): Prom
       thresholds: { pendingBacklogWarning: PENDING_BACKLOG_WARNING, pendingAgeWarningSeconds: PENDING_AGE_WARNING_SECONDS },
     });
   } catch (error: unknown) {
-    console.error('Failed to load audit operations metrics', error);
+    logRequestError('audit_operations_metrics_failed', error, _req, res, 'audit_operations_metrics');
     res.status(500).json({ message: 'Unable to load audit operations metrics' });
   }
 };
