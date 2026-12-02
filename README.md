@@ -241,7 +241,7 @@ Authorization: Bearer <your-jwt>
 - Upload endpoints enforce file-size limits and verify PDF content signatures.
 - Configure `CORS_ORIGIN` for the exact production frontend origin(s); store secrets in environment variables or deployment secret stores.
 
-**Account-enumeration note:** The login flow distinguishes an unknown email from an incorrect password. This improves user feedback but can reveal whether an account exists. Production deployments should retain strict authentication rate limits and monitor abuse.
+**Login privacy:** Unknown-email and incorrect-password attempts return the same generic response. The server also performs a dummy bcrypt comparison for unknown accounts to reduce timing-based account enumeration. Authentication endpoints remain rate-limited.
 
 ## Testing and quality checks
 
