@@ -20,7 +20,7 @@ const queryString = (value: unknown): string | undefined =>
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const buildAuditFilter = (req: AuthRequest): { filter: AuditFilter; error?: string } => {
+export const buildAuditFilter = (req: AuthRequest): { filter: AuditFilter; error?: string } => {
   const filter: AuditFilter = {};
   const action = queryString(req.query.action);
   const entityType = queryString(req.query.entityType);
@@ -62,7 +62,7 @@ const buildAuditFilter = (req: AuthRequest): { filter: AuditFilter; error?: stri
   return { filter };
 };
 
-const csvCell = (value: unknown): string => {
+export const csvCell = (value: unknown): string => {
   let text = value === null || value === undefined
     ? ''
     : typeof value === 'string' ? value : JSON.stringify(value);
@@ -143,11 +143,13 @@ export const exportAuditLogs = async (req: AuthRequest, res: Response): Promise<
     const items = await AuditLog.find(built.filter)
       .populate('actor', 'name role')
       .sort({ createdAt: -1, _id: -1 })
-      .limit(MAX_AUDIT_EXPORT_ROWS)
+      .limit(MAX_AUDIT_EXPORT_ROWS + 1)
       .lean();
 
+    const truncated = items.length > MAX_AUDIT_EXPORT_ROWS;
+    const exportItems = items.slice(0, MAX_AUDIT_EXPORT_ROWS);
     const header = ['createdAt', 'actorId', 'actorName', 'actorRole', 'action', 'entityType', 'entityId', 'requestId', 'metadata'];
-    const rows = items.map((item: any) => [
+    const rows = exportItems.map((item: any) => [
       item.createdAt?.toISOString?.() ?? item.createdAt,
       item.actor?._id?.toString?.() ?? item.actor?.toString?.() ?? '',
       item.actor?.name ?? '',
@@ -164,6 +166,7 @@ export const exportAuditLogs = async (req: AuthRequest, res: Response): Promise<
     res.setHeader('Content-Disposition', `attachment; filename="hireflow-audit-${dateStamp}.csv"`);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Export-Row-Limit', String(MAX_AUDIT_EXPORT_ROWS));
+    res.setHeader('X-Export-Truncated', String(truncated));
     res.send(csv);
   } catch (error: unknown) {
     console.error('Failed to export audit logs', error);
