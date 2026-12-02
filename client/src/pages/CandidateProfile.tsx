@@ -10,7 +10,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api, { setAccessToken } from '../services/api';
+import api from '../services/api';
 
 type Experience = {
   title: string; company: string; location: string; startDate: string;
