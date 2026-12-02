@@ -47,7 +47,7 @@ export const sanitizeAuditMetadata = (metadata?: Record<string, unknown>): Recor
 // The business write and its audit outbox event must share the same MongoDB transaction.
 export const withAuditTransaction = async <T>(work: (session: ClientSession) => Promise<T>): Promise<T> => {
   const session = await mongoose.startSession();
-  let result: T;
+  let result: T | undefined;
   try {
     await session.withTransaction(async () => {
       result = await work(session);
@@ -56,7 +56,7 @@ export const withAuditTransaction = async <T>(work: (session: ClientSession) => 
       writeConcern: { w: 'majority' },
       readPreference: 'primary',
     });
-    return result!;
+    return result as T;
   } finally {
     await session.endSession();
   }
