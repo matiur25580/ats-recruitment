@@ -25,7 +25,9 @@ export const clearRefreshCookie = (res: Response): void => {
 
 export const issueSession = async (user: IUser, req: Request, res: Response) => {
   const rawRefreshToken = randomBytes(48).toString('base64url');
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+  const absoluteExpiresAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
   const session = await Session.create({
     user: user._id,
     refreshTokenHash: hashToken(rawRefreshToken),
@@ -33,6 +35,7 @@ export const issueSession = async (user: IUser, req: Request, res: Response) => 
     ipAddressHash: hashToken(req.ip || req.socket.remoteAddress || 'unknown'),
     lastUsedAt: new Date(),
     expiresAt,
+    absoluteExpiresAt,
   });
   res.cookie(REFRESH_COOKIE_NAME, `${session.id}.${rawRefreshToken}`, refreshCookieOptions());
   return {
