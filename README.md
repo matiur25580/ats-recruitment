@@ -13,6 +13,24 @@
 
 </div>
 
+## Contents
+
+- [Overview](#overview)
+- [Who HireFlow serves](#who-hireflow-serves)
+- [Core capabilities](#features)
+- [Illustrative dashboard gallery](#illustrative-dashboard-gallery)
+- [Technology stack](#technology-stack)
+- [Architecture](#architecture)
+- [Repository structure](#repository-structure)
+- [Local setup](#run-locally)
+- [API overview](#api-overview)
+- [Security, privacy, and responsible AI](#security-and-privacy)
+- [Testing and CI](#testing-and-quality-checks)
+- [Auditability and operational reliability](#search-pagination-and-auditability)
+- [Production verification](#manual-integration-smoke-test)
+- [Roadmap and known limitations](#production-readiness-checklist)
+- [Contribution and license](#contribution-workflow)
+
 ---
 
 ## Overview
@@ -24,6 +42,14 @@ Candidates can build a professional profile, manage a private PDF resume, explor
 The platform also includes **AI-assisted resume-to-job analysis** using Google Gemini. Its output is an advisory matching signal—not a hiring decision or a substitute for human review.
 
 > **Project status:** HireFlow is an actively developed portfolio project. Core candidate and recruiter workflows, API integration tests, and browser checks are implemented. External services such as Cloudinary, Gemini, and SMTP require valid configuration and separate production verification. This demo is not a production hiring service; use test data only.
+
+## Who HireFlow serves
+
+| Persona | Primary workflow | Value |
+|---|---|---|
+| Candidates | Profile, resume, job discovery, application tracking | Keep career information and application progress organized |
+| Recruiters | Vacancy management, applicant review, resume access | Manage job-specific hiring workflows |
+| Administrators | Platform overview, audit explorer, compliance summaries | Review aggregate activity and audit evidence |
 
 ## Features
 
@@ -49,8 +75,76 @@ The platform also includes **AI-assisted resume-to-job analysis** using Google G
 - Compare resume content with job descriptions and requirements using Gemini.
 - Return a validated match score and concise summary.
 - Handle unavailable AI configuration or analysis gracefully.
+- Apply bounded provider timeouts, transient-only retries, and per-process concurrency limits.
+- Emit limited operational metrics without recording prompts, resume text, model output, or credentials.
 
 **Responsible use:** AI scores can be incomplete or biased. Recruiters should assess candidates using job-relevant evidence and human review, and must not use an AI score as the sole hiring criterion.
+
+## Illustrative dashboard gallery
+
+> **Visual disclaimer:** All 12 images below are illustrative SVG mockups with fictional/sample values. They are not screenshots captured from the deployed application and do not prove that every depicted screen or action is currently implemented. They communicate product direction and workflow concepts only.
+
+### 01 · Candidate dashboard
+A candidate home view concept for career activity, application progress, and profile readiness.
+
+<p align="center"><img src="docs/images/dashboard-01.svg" alt="Illustrative candidate dashboard mockup" width="100%" /></p>
+
+### 02 · Job discovery
+A job-search concept for exploring opportunities and narrowing roles by relevant criteria.
+
+<p align="center"><img src="docs/images/dashboard-02.svg" alt="Illustrative job discovery mockup" width="100%" /></p>
+
+### 03 · Application tracker
+A consolidated application-status concept that makes review progress easier to follow.
+
+<p align="center"><img src="docs/images/dashboard-03.svg" alt="Illustrative application tracker mockup" width="100%" /></p>
+
+### 04 · Candidate profile
+A structured profile concept covering skills, experience, education, and resume readiness.
+
+<p align="center"><img src="docs/images/dashboard-04.svg" alt="Illustrative candidate profile mockup" width="100%" /></p>
+
+### 05 · AI resume insights
+An advisory resume-to-role analysis concept that keeps human judgement central.
+
+<p align="center"><img src="docs/images/dashboard-05.svg" alt="Illustrative AI resume insights mockup" width="100%" /></p>
+
+### 06 · Application details
+A timeline concept for application status and important review milestones.
+
+<p align="center"><img src="docs/images/dashboard-06.svg" alt="Illustrative application details mockup" width="100%" /></p>
+
+### 07 · Recruiter hiring overview
+A recruiter summary concept for vacancies, incoming applications, and hiring activity.
+
+<p align="center"><img src="docs/images/dashboard-07.svg" alt="Illustrative recruiter overview mockup" width="100%" /></p>
+
+### 08 · Job management
+A vacancy-management concept for organizing role details and publication status.
+
+<p align="center"><img src="docs/images/dashboard-08.svg" alt="Illustrative job management mockup" width="100%" /></p>
+
+### 09 · Applicant pipeline
+A searchable applicant workflow concept with status-oriented review.
+
+<p align="center"><img src="docs/images/dashboard-09.svg" alt="Illustrative applicant pipeline mockup" width="100%" /></p>
+
+### 10 · Candidate review
+A focused recruiter review concept bringing candidate profile and resume context together.
+
+<p align="center"><img src="docs/images/dashboard-10.svg" alt="Illustrative candidate review mockup" width="100%" /></p>
+
+### 11 · Application review
+A human-led decision-support concept for status updates and recruiter notes.
+
+<p align="center"><img src="docs/images/dashboard-11.svg" alt="Illustrative application review mockup" width="100%" /></p>
+
+### 12 · Recruitment analytics
+A high-level concept for hiring funnel trends and operational insights.
+
+<p align="center"><img src="docs/images/dashboard-12.svg" alt="Illustrative recruitment analytics mockup" width="100%" /></p>
+
+---
 
 ## Technology stack
 
@@ -314,6 +408,8 @@ A successful SMTP handoff does not prove inbox placement. Check the destination 
 
 ## Production-readiness checklist
 
+Before using real candidate data, additionally verify the production ClamAV-compatible scanner is reachable. Production scanner misconfiguration or unavailability is designed to fail closed; local development may run with scanning disabled when not configured.
+
 Before treating a deployment as production-ready:
 
 1. Run the integration smoke workflow with real Cloudinary, SMTP, and Gemini credentials; inspect the received email and provider logs.
@@ -323,6 +419,18 @@ Before treating a deployment as production-ready:
 5. Consider email verification, account lifecycle controls, and optional MFA.
 
 A passing CI run demonstrates that the checked-in code builds and the automated tests pass. A successful smoke run verifies only the external requests it exercises; neither is a certification of legal or compliance readiness.
+
+## Roadmap and future product opportunities
+
+The following are **planned directions, not shipped features**. They represent relevant enterprise ATS capabilities that could be added with appropriate authorization, audit coverage, tests, and operational controls:
+
+1. Structured interview kits and scorecards for consistent, job-related feedback.
+2. Candidate consent, retention, and deletion workflows for stronger privacy lifecycle management.
+3. Recruiter collaboration, review assignments, and explicit ownership across hiring teams.
+4. Calendar and email-provider integrations to reduce manual coordination.
+5. Configurable hiring stages and workflow automation for organization-specific processes.
+6. Deeper funnel and time-to-hire analytics for evidence-based process improvement.
+7. Standards-based ATS/HRIS integration interfaces for enterprise interoperability.
 
 ## Contribution workflow
 
