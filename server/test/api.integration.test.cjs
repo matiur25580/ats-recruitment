@@ -6,6 +6,8 @@ const User = require('../dist/models/User').default;
 const Job = require('../dist/models/Job').default;
 const Application = require('../dist/models/Application').default;
 const AuditLog = require('../dist/models/AuditLog').default;
+const AuditOutbox = require('../dist/models/AuditOutbox').default;
+const { dispatchAuditOutboxBatch, enqueueAuditEvent, withAuditTransaction } = require('../dist/utils/audit');
 const RateLimitBucket = require('../dist/models/RateLimitBucket').default;
 const Session = require('../dist/models/Session').default;
 const { hashToken, parseRefreshCookie } = require('../dist/utils/sessionService');
@@ -54,7 +56,7 @@ const bearer = (token) => ({ Authorization: `Bearer ${token}` });
 test('MongoDB-backed API integration: auth, roles, job ownership, applications and private data', async (t) => {
   assert.ok(process.env.MONGO_URI, 'MONGO_URI must point to an isolated test database');
   await mongoose.connect(process.env.MONGO_URI);
-  await Promise.all([User.init(), Job.init(), Application.init(), AuditLog.init(), RateLimitBucket.init(), Session.init()]);
+  await Promise.all([User.init(), Job.init(), Application.init(), AuditLog.init(), AuditOutbox.init(), RateLimitBucket.init(), Session.init()]);
 
   server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -482,7 +484,63 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(unknown.body.message, requested.body.message);
     });
 
+    await t.test('transactional outbox rolls back with business work and dispatches idempotently with retry recovery', async () => {
+      const beforeRollback = await AuditOutbox.countDocuments();
+      await assert.rejects(withAuditTransaction(async (session) => {
+        await enqueueAuditEvent({
+          actorId: recruiter._id, action: 'test.rollback', entityType: 'Job', entityId: job._id,
+          metadata: { status: 'must-not-commit' },
+        }, session);
+        throw new Error('force transaction rollback');
+      }), /force transaction rollback/);
+      assert.equal(await AuditOutbox.countDocuments(), beforeRollback);
+
+      await withAuditTransaction(async (session) => {
+        await enqueueAuditEvent({
+          actorId: recruiter._id, action: 'test.outbox_idempotency', entityType: 'Job', entityId: job._id,
+          metadata: { status: 'queued' },
+        }, session);
+      });
+      const queued = await AuditOutbox.findOne({ action: 'test.outbox_idempotency' });
+      assert.ok(queued);
+      const firstDispatch = await dispatchAuditOutboxBatch(100);
+      assert.ok(firstDispatch.delivered >= 1);
+      assert.equal((await AuditLog.find({ eventId: queued.eventId })).length, 1);
+
+      await AuditOutbox.updateOne(
+        { _id: queued._id },
+        { $set: { status: 'pending', nextAttemptAt: new Date(0) }, $unset: { deliveredAt: 1 } },
+      );
+      await dispatchAuditOutboxBatch(100);
+      assert.equal((await AuditLog.find({ eventId: queued.eventId })).length, 1);
+      assert.equal((await AuditOutbox.findById(queued._id)).status, 'delivered');
+
+      await withAuditTransaction(async (session) => {
+        await enqueueAuditEvent({
+          actorId: recruiter._id, action: 'test.outbox_retry', entityType: 'Job', entityId: job._id,
+          metadata: { status: 'retry' },
+        }, session);
+      });
+      const retryEvent = await AuditOutbox.findOne({ action: 'test.outbox_retry' });
+      const originalCreate = AuditLog.create;
+      try {
+        AuditLog.create = async () => { throw Object.assign(new Error('temporary write failure'), { code: 91 }); };
+        const failedDispatch = await dispatchAuditOutboxBatch(100);
+        assert.ok(failedDispatch.retried >= 1);
+      } finally {
+        AuditLog.create = originalCreate;
+      }
+      const retryState = await AuditOutbox.findById(retryEvent._id);
+      assert.equal(retryState.status, 'pending');
+      assert.equal(retryState.attempts, 1);
+      await AuditOutbox.updateOne({ _id: retryEvent._id }, { $set: { nextAttemptAt: new Date(0) } });
+      await dispatchAuditOutboxBatch(100);
+      assert.equal((await AuditOutbox.findById(retryEvent._id)).status, 'delivered');
+      assert.equal((await AuditLog.find({ eventId: retryEvent.eventId })).length, 1);
+    });
+
     await t.test('admin audit feed is role-protected, paginated and contains safe action metadata', async () => {
+      await dispatchAuditOutboxBatch(100);
       const recruiterDenied = await request('/api/admin/audit-logs', { headers: bearer(recruiterToken) });
       assert.equal(recruiterDenied.response.status, 403);
 
