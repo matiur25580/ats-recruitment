@@ -38,6 +38,7 @@ export const createApp = (): express.Express => {
 
   app.use(securityHeaders);
   app.use(cors({
+    credentials: true,
     origin: (origin, callback) => {
       if (!origin || allowedOrigins.includes(origin)) {
         callback(null, true);
