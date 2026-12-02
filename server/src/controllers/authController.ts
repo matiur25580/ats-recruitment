@@ -10,6 +10,7 @@ import { issueSession } from '../utils/sessionService';
 import Session from '../models/Session';
 import { isValidEmail, isValidPassword } from '../utils/validation';
 import { sendEmail } from '../utils/mailer';
+import { recordAuditEvent } from '../utils/audit';
 
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('hireflow-dummy-password-not-used-for-login', 10);
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
@@ -172,7 +173,8 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
     user.passwordResetExpiresAt = undefined;
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
-    await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+    const revokedSessions = await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+    await recordAuditEvent({ actorId: user._id, action: 'auth.password_reset', entityType: 'User', entityId: user._id, metadata: { revokedSessions: revokedSessions.modifiedCount }, requestId: req.header('x-request-id') });
 
     res.status(200).json({ message: 'Your password has been reset successfully. Please sign in with your new password.' });
   } catch (error: unknown) {
