@@ -2,6 +2,7 @@
  * LEARNING NOTE: Application workflow: resume upload, duplicate prevention, advisory AI analysis, private downloads, and recruiter status updates.
  * Interview tip: describe the input, validation, side effects, and failure path.
  */
+import { logRequestError } from '../utils/safeLogger';
 import { Response } from 'express';
 import Application from '../models/Application';
 import Job from '../models/Job';
@@ -93,14 +94,14 @@ export const applyForJob = async (req: AuthRequest, res: Response): Promise<void
       try {
         await cloudinary.uploader.destroy(uploadedPublicId, { resource_type: 'raw', type: 'private' });
       } catch (cleanupError) {
-        console.error('Failed to remove an unclaimed resume upload', cleanupError);
+        logRequestError('unclaimed_resume_cleanup_failed', cleanupError, req, res, 'application_resume_cleanup');
       }
     }
     if (error && typeof error === 'object' && 'code' in error && error.code === 11000) {
       res.status(409).json({ message: 'You have already applied to this job' });
       return;
     }
-    console.error('Failed to submit application', error);
+    logRequestError('application_submit_failed', error, req, res, 'submit_application');
     res.status(500).json({ message: 'Unable to submit application' });
   }
 };
@@ -128,7 +129,7 @@ export const getApplicationResume = async (req: AuthRequest, res: Response): Pro
     });
     res.json({ url, expiresAt });
   } catch (error: unknown) {
-    console.error('Failed to create resume download link', error);
+    logRequestError('application_resume_link_failed', error, req, res, 'create_resume_link');
     res.status(500).json({ message: 'Unable to retrieve resume' });
   }
 };
@@ -173,7 +174,7 @@ export const getJobApplications = async (req: AuthRequest, res: Response): Promi
     });
     res.json({ items: safeItems, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (error: unknown) {
-    console.error('Failed to retrieve job applications', error);
+    logRequestError('job_applications_list_failed', error, req, res, 'list_job_applications');
     res.status(500).json({ message: 'Unable to retrieve applications' });
   }
 };
@@ -251,7 +252,7 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response): 
 
     res.json({ message: 'Status updated successfully', application });
   } catch (error: unknown) {
-    console.error('Failed to update application status', error);
+    logRequestError('application_status_update_failed', error, req, res, 'update_application_status');
     res.status(500).json({ message: 'Unable to update application status' });
   }
 };
@@ -265,7 +266,7 @@ export const getCandidateApplications = async (req: AuthRequest, res: Response):
       .sort({ createdAt: -1 });
     res.json(applications);
   } catch (error: unknown) {
-    console.error('Failed to retrieve candidate applications', error);
+    logRequestError('candidate_applications_list_failed', error, req, res, 'list_candidate_applications');
     res.status(500).json({ message: 'Unable to retrieve your applications' });
   }
 };
@@ -307,7 +308,7 @@ export const addRecruiterNote = async (req: AuthRequest, res: Response): Promise
     }
     res.status(201).json({ message: 'Recruiter note added', notes: result.application.recruiterNotes });
   } catch (error: unknown) {
-    console.error('Failed to add recruiter note', error);
+    logRequestError('recruiter_note_create_failed', error, req, res, 'create_recruiter_note');
     res.status(500).json({ message: 'Unable to add recruiter note' });
   }
 };
