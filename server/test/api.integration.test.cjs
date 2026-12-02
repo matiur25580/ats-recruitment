@@ -67,6 +67,9 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(ready.response.status, 200);
       assert.equal(ready.body.ok, true);
       assert.equal(ready.body.database, 'connected');
+      assert.equal(live.response.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(live.response.headers.get('x-frame-options'), 'DENY');
+      assert.equal(live.response.headers.get('referrer-policy'), 'no-referrer');
     });
 
     await t.test('public registration always creates a candidate and login issues a usable token', async () => {
@@ -99,8 +102,8 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       const unknownEmail = await request('/api/auth/login', {
         method: 'POST', body: JSON.stringify({ email: 'not.registered@example.test', password: 'StrongPass123!' }),
       });
-      assert.equal(unknownEmail.response.status, 404);
-      assert.equal(unknownEmail.body.message, 'This email does not exist. Please register first.');
+      assert.equal(unknownEmail.response.status, 401);
+      assert.equal(unknownEmail.body.message, 'Invalid email or password');
 
       const originalMatchPassword = User.prototype.matchPassword;
       let passwordComparisonCount = 0;
@@ -117,7 +120,7 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
         User.prototype.matchPassword = originalMatchPassword;
       }
       assert.equal(wrongPassword.response.status, 401);
-      assert.equal(wrongPassword.body.message, 'Incorrect password. Please try again.');
+      assert.equal(wrongPassword.body.message, unknownEmail.body.message);
       assert.equal(passwordComparisonCount, 1, 'an existing account password should be compared exactly once');
     });
 
@@ -174,6 +177,17 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
         method: 'POST', body: JSON.stringify({ email: otherRecruiter.email, password: 'StrongPass123!' }),
       });
       otherRecruiterToken = otherLogin.body.token;
+
+      const oversizedJob = await request('/api/jobs', {
+        method: 'POST', headers: bearer(recruiterToken),
+        body: JSON.stringify({ title: 'T'.repeat(161), description: 'Valid description', location: 'Remote', salary: 1, jobType: 'Full-time', experienceLevel: 'Entry' }),
+      });
+      assert.equal(oversizedJob.response.status, 400);
+      const tooManyRequirements = await request('/api/jobs', {
+        method: 'POST', headers: bearer(recruiterToken),
+        body: JSON.stringify({ title: 'Valid title', description: 'Valid description', location: 'Remote', salary: 1, jobType: 'Full-time', experienceLevel: 'Entry', requirements: Array.from({ length: 51 }, () => 'Skill') }),
+      });
+      assert.equal(tooManyRequirements.response.status, 400);
 
       const created = await request('/api/jobs', {
         method: 'POST', headers: bearer(recruiterToken),
