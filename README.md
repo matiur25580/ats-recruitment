@@ -323,60 +323,6 @@ Before treating a deployment as production-ready:
 
 A passing CI run demonstrates that the checked-in code builds and the automated tests pass. A successful smoke run verifies only the external requests it exercises; neither is a certification of legal or compliance readiness.
 
-## Learning and interview preparation
-
-The **[ATS Project Learning & Interview Guide](docs/PROJECT_LEARNING_GUIDE.md)** explains the architecture, request lifecycle, data relationships, authentication, authorization, resume storage, AI analysis, and an interview-ready project summary. The [Enterprise Session Management design](docs/SESSION_MANAGEMENT.md) documents token rotation, replay handling, cookie security, and device revocation.
-
-Suggested study order:
-1. Frontend entry pointireFlow job discovery concept" width="100%" />
-
-**03 · My applications**
-
-<img src="docs/images/dashboard-03.svg" alt="HireFlow candidate applications concept" width="100%" />
-
-**04 · Candidate profile**
-
-<img src="docs/images/dashboard-04.svg" alt="HireFlow candidate profile concept" width="100%" />
-
-**05 · AI resume insights**
-
-<img src="docs/images/dashboard-05.svg" alt="HireFlow AI resume insights concept" width="100%" />
-
-**06 · Application details**
-
-<img src="docs/images/dashboard-06.svg" alt="HireFlow application details concept" width="100%" />
-
-</details>
-
-<details>
-<summary><strong>Recruiter workspace</strong> — 6 screens</summary>
-
-**07 · Hiring overview**
-
-<img src="docs/images/dashboard-07.svg" alt="HireFlow recruiter overview concept" width="100%" />
-
-**08 · Job management**
-
-<img src="docs/images/dashboard-08.svg" alt="HireFlow recruiter job management concept" width="100%" />
-
-**09 · Applicant pipeline**
-
-<img src="docs/images/dashboard-09.svg" alt="HireFlow applicant pipeline concept" width="100%" />
-
-**10 · Candidate review**
-
-<img src="docs/images/dashboard-10.svg" alt="HireFlow candidate review concept" width="100%" />
-
-**11 · Application review**
-
-<img src="docs/images/dashboard-11.svg" alt="HireFlow application review concept" width="100%" />
-
-**12 · Recruitment analytics**
-
-<img src="docs/images/dashboard-12.svg" alt="HireFlow recruitment analytics concept" width="100%" />
-
-</details>
-
 ## Contribution workflow
 
 Keep feature work on a dedicated branch and open a pull request into `main`; do not push feature work directly to `main`.
