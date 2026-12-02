@@ -8,6 +8,7 @@ export interface ISession extends Document {
   ipAddressHash?: string;
   lastUsedAt: Date;
   expiresAt: Date;
+  absoluteExpiresAt: Date;
   revokedAt?: Date;
 }
 
@@ -19,6 +20,7 @@ const sessionSchema = new Schema<ISession>({
   ipAddressHash: { type: String, maxlength: 64, select: false },
   lastUsedAt: { type: Date, required: true, default: Date.now },
   expiresAt: { type: Date, required: true },
+  absoluteExpiresAt: { type: Date, required: true },
   revokedAt: { type: Date, default: null },
 }, { timestamps: true });
 
