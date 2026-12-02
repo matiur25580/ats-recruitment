@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
-import User from '../models/User';
+import User, { IUser } from '../models/User';
 import Session from '../models/Session';
 import generateToken from '../utils/generateToken';
 import {
@@ -27,10 +27,10 @@ const allowedOrigins = (): string[] => (process.env.CORS_ORIGIN || 'http://local
 
 const hasTrustedOrigin = (req: Request): boolean => {
   const origin = req.get('origin');
-  return !origin || allowedOrigins().includes(origin);
+  return origin ? allowedOrigins().includes(origin) : process.env.NODE_ENV !== 'production';
 };
 
-const publicUser = (user: InstanceType<typeof User>) => ({
+const publicUser = (user: IUser) => ({
   _id: user._id, name: user.name, email: user.email, role: user.role,
 });
 
