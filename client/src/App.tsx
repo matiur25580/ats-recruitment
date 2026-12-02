@@ -13,7 +13,7 @@ import Dashboard from './pages/Dashboard';
 import CandidateProfile from './pages/CandidateProfile';
 import AdminDashboard from './pages/AdminDashboard';
 import Sessions from './pages/Sessions';
-import api, { setAccessToken } from './services/api';
+import api, { refreshAccessToken, setAccessToken } from './services/api';
 
 // Route guard: checks the saved session before rendering pages that require login.
 const getStoredRole = (): string => {
@@ -52,11 +52,11 @@ function App() {
 
   useEffect(() => {
     let active = true;
-    api.post('/auth/refresh')
-      .then((response) => {
+    refreshAccessToken()
+      .then((session) => {
         if (!active) return;
-        setAccessToken(response.data.token);
-        localStorage.setItem('user', JSON.stringify(response.data.user));
+        setAccessToken(session.token);
+        localStorage.setItem('user', JSON.stringify(session.user));
       })
       .catch(() => {
         if (!active) return;
