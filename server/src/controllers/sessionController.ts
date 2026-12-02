@@ -135,7 +135,8 @@ export const listSessions = async (req: Request, res: Response): Promise<void> =
 
 export const revokeSession = async (req: Request, res: Response): Promise<void> => {
   const authReq = req as AuthRequest;
-  const sessionId = req.params.sessionId;
+  const rawSessionId = req.params.sessionId;
+  const sessionId = typeof rawSessionId === 'string' ? rawSessionId : '';
   if (!/^[a-f\d]{24}$/i.test(sessionId)) {
     res.status(400).json({ message: 'Invalid session identifier' });
     return;
