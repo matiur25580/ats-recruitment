@@ -48,7 +48,7 @@ Express + TypeScript (server)
 
 1. A user performs an action in a React page.
 2. The page calls the shared Axios client in `client/src/services/api.ts`.
-3. The request interceptor reads the saved JWT and adds `Authorization: Bearer <token>`.
+3. The request interceptor attaches the short-lived access JWT held in memory as `Authorization: Bearer <token>`. If it expires, a single shared refresh request rotates the HttpOnly cookie and retries the protected request once.
 4. Express receives the request at the matching route.
 5. `protect` verifies the JWT and loads the current user from MongoDB.
 6. `authorizeRoles(...)` checks whether that user role is allowed for the route.
@@ -63,7 +63,10 @@ Express + TypeScript (server)
 - Public registration must create candidate accounts only. A browser must not be trusted to assign recruiter/admin privileges.
 - The User model hashes a password with bcrypt in a Mongoose pre-save hook when the password changes.
 - Login compares the submitted password with the stored bcrypt hash; hashes are not decrypted.
-- The server signs a JWT containing the user ID. The client sends it on protected requests.
+- The server signs a 10-minute JWT containing the user ID, account token version and persistent session ID. The client keeps it in memory only and sends it on protected requests.
+- A 30-day sliding refresh session is bounded by a 90-day absolute lifetime. The opaque refresh token is stored as a SHA-256 hash in MongoDB and delivered to the browser only in an HttpOnly cookie.
+- Refresh rotates the token atomically. Reuse of a previously rotated token revokes the affected session. Every protected request checks that the session remains active, enabling immediate device-level revocation.
+- Users can inspect and revoke their active sessions from the dashboard. Password resets invalidate active sessions.
 - `protect` verifies the token and reloads the account, so controllers use the current database user rather than trusting a role sent by the browser.
 - `authorizeRoles` is role-based authorization (RBAC): a route explicitly lists allowed roles.
 
@@ -118,7 +121,7 @@ The AI result is advisory. It can be unavailable if parsing, configuration or th
 |---|---|
 | React state | Data that changes on screen and causes the component to render again |
 | `useEffect` | Runs side effects such as loading profile data after a component mounts |
-| Axios interceptor | Shared hook that modifies requests before they are sent |
+| Axios interceptor | Shared hook that attaches an in-memory access token and retries once after a coordinated refresh |
 | REST API | HTTP endpoints representing resources and actions |
 | Middleware | Function that runs between receiving a request and reaching its controller |
 | JWT | Signed token that carries identity claims between client and server |
