@@ -11,16 +11,16 @@ const allowedJobTypes = ['Full-time', 'Part-time', 'Contract', 'Internship'] as 
 const allowedExperienceLevels = ['Entry', 'Mid', 'Senior'] as const;
 
 const validJobDetails = (body: any): boolean =>
-  typeof body.title === 'string' && !!body.title.trim() &&
-  typeof body.description === 'string' && !!body.description.trim() &&
+  typeof body.title === 'string' && !!body.title.trim() && body.title.trim().length <= 160 &&
+  typeof body.description === 'string' && !!body.description.trim() && body.description.trim().length <= 20_000 &&
   (body.companyName === undefined || (typeof body.companyName === 'string' && body.companyName.length <= 120)) &&
   (body.vacancies === undefined || (Number.isInteger(Number(body.vacancies)) && Number(body.vacancies) >= 1)) &&
-  typeof body.location === 'string' && !!body.location.trim() &&
+  typeof body.location === 'string' && !!body.location.trim() && body.location.trim().length <= 160 &&
   Number.isFinite(Number(body.salary)) && Number(body.salary) >= 0 &&
   allowedJobTypes.includes(body.jobType) &&
   allowedExperienceLevels.includes(body.experienceLevel) &&
-  (body.requirements === undefined || (Array.isArray(body.requirements) &&
-    body.requirements.every((item: unknown) => typeof item === 'string')));
+  (body.requirements === undefined || (Array.isArray(body.requirements) && body.requirements.length <= 50 &&
+    body.requirements.every((item: unknown) => typeof item === 'string' && item.trim().length <= 300)));
 
 const normalizedJobDetails = (body: any) => ({
   title: body.title.trim(),
