@@ -5,7 +5,7 @@
 import { Request, Response } from 'express';
 import Job from '../models/Job';
 import { AuthRequest } from '../middlewares/authMiddleware';
-import { recordAuditEvent } from '../utils/audit';
+import { enqueueAuditEvent, withAuditTransaction } from '../utils/audit';
 
 const allowedJobTypes = ['Full-time', 'Part-time', 'Contract', 'Internship'] as const;
 const allowedExperienceLevels = ['Entry', 'Mid', 'Senior'] as const;
@@ -45,12 +45,15 @@ export const createJob = async (req: AuthRequest, res: Response): Promise<void> 
       res.status(400).json({ message: 'Job expiry must be a valid future date' });
       return;
     }
-    const createdJob = await Job.create({
-      ...normalizedJobDetails(req.body),
-      ...(expiresAt ? { expiresAt } : {}),
-      recruiter: req.user!._id,
+    const createdJob = await withAuditTransaction(async (session) => {
+      const [job] = await Job.create([{
+        ...normalizedJobDetails(req.body),
+        ...(expiresAt ? { expiresAt } : {}),
+        recruiter: req.user!._id,
+      }], { session });
+      await enqueueAuditEvent({ actorId: req.user!._id, action: 'job.created', entityType: 'Job', entityId: job._id, metadata: { status: job.status }, requestId: req.header('x-request-id') }, session);
+      return job;
     });
-    await recordAuditEvent({ actorId: req.user!._id, action: 'job.created', entityType: 'Job', entityId: createdJob._id, metadata: { status: createdJob.status }, requestId: req.header('x-request-id') });
     res.status(201).json(createdJob);
   } catch (error: unknown) {
     console.error('Failed to create job', error);
@@ -103,33 +106,39 @@ export const getJobs = async (req: Request, res: Response): Promise<void> => {
 
 export const updateJob = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const job = await Job.findById(req.params.jobId);
-    if (!job) { res.status(404).json({ message: 'Job not found' }); return; }
-    if (job.recruiter.toString() !== req.user!._id.toString()) {
-      res.status(403).json({ message: 'Not authorized to manage this job' }); return;
-    }
-    if (job.status === 'Archived') {
-      res.status(409).json({ message: 'Archived jobs cannot be edited' }); return;
-    }
-    if (!validJobDetails(req.body ?? {})) {
-      res.status(400).json({ message: 'Please provide all valid job details' }); return;
-    }
-    if (req.body.expiresAt !== undefined) {
-      if (req.body.expiresAt === null || req.body.expiresAt === '') {
-        // An explicit null clears a previously configured application deadline.
-        job.expiresAt = undefined;
-      } else {
-        const expiry = new Date(req.body.expiresAt);
-        if (!Number.isFinite(expiry.getTime()) || expiry <= new Date()) {
-          res.status(400).json({ message: 'Job expiry must be a valid future date' }); return;
+    const result = await withAuditTransaction(async (session) => {
+      const job = await Job.findById(req.params.jobId).session(session);
+      if (!job) return { error: 'not_found' as const };
+      if (job.recruiter.toString() !== req.user!._id.toString()) return { error: 'forbidden' as const };
+      if (job.status === 'Archived') return { error: 'archived' as const };
+      if (!validJobDetails(req.body ?? {})) return { error: 'invalid' as const };
+      if (req.body.expiresAt !== undefined) {
+        if (req.body.expiresAt === null || req.body.expiresAt === '') {
+          job.expiresAt = undefined;
+        } else {
+          const expiry = new Date(req.body.expiresAt);
+          if (!Number.isFinite(expiry.getTime()) || expiry <= new Date()) return { error: 'invalid_expiry' as const };
+          job.expiresAt = expiry;
         }
-        job.expiresAt = expiry;
       }
+      Object.assign(job, normalizedJobDetails(req.body));
+      await job.save({ session });
+      await enqueueAuditEvent({ actorId: req.user!._id, action: 'job.updated', entityType: 'Job', entityId: job._id, metadata: { status: job.status }, requestId: req.header('x-request-id') }, session);
+      return { job };
+    });
+    if ('error' in result) {
+      const errors = {
+        not_found: [404, 'Job not found'],
+        forbidden: [403, 'Not authorized to manage this job'],
+        archived: [409, 'Archived jobs cannot be edited'],
+        invalid: [400, 'Please provide all valid job details'],
+        invalid_expiry: [400, 'Job expiry must be a valid future date'],
+      } as const;
+      const [status, message] = errors[result.error];
+      res.status(status).json({ message });
+      return;
     }
-    Object.assign(job, normalizedJobDetails(req.body));
-    await job.save();
-    await recordAuditEvent({ actorId: req.user!._id, action: 'job.updated', entityType: 'Job', entityId: job._id, metadata: { status: job.status }, requestId: req.header('x-request-id') });
-    res.json(job);
+    res.json(result.job);
   } catch (error: unknown) {
     console.error('Failed to update job', error);
     res.status(500).json({ message: 'Unable to update job' });
@@ -142,22 +151,30 @@ export const updateJobLifecycle = async (req: AuthRequest, res: Response): Promi
     if (!['Open', 'Closed', 'Archived'].includes(status)) {
       res.status(400).json({ message: 'Status must be Open, Closed, or Archived' }); return;
     }
-    const job = await Job.findById(req.params.jobId);
-    if (!job) { res.status(404).json({ message: 'Job not found' }); return; }
-    if (job.recruiter.toString() !== req.user!._id.toString()) {
-      res.status(403).json({ message: 'Not authorized to manage this job' }); return;
+    const result = await withAuditTransaction(async (session) => {
+      const job = await Job.findById(req.params.jobId).session(session);
+      if (!job) return { error: 'not_found' as const };
+      if (job.recruiter.toString() !== req.user!._id.toString()) return { error: 'forbidden' as const };
+      if (job.status === 'Archived' && status !== 'Archived') return { error: 'archived' as const };
+      if (status === 'Open' && job.expiresAt && job.expiresAt <= new Date()) return { error: 'expired' as const };
+      const previousStatus = job.status;
+      job.status = status;
+      await job.save({ session });
+      await enqueueAuditEvent({ actorId: req.user!._id, action: 'job.status_changed', entityType: 'Job', entityId: job._id, metadata: { from: previousStatus, to: status }, requestId: req.header('x-request-id') }, session);
+      return { job };
+    });
+    if ('error' in result) {
+      const errors = {
+        not_found: [404, 'Job not found'],
+        forbidden: [403, 'Not authorized to manage this job'],
+        archived: [409, 'Archived jobs cannot be reopened'],
+        expired: [409, 'Update the expiry date before reopening this job'],
+      } as const;
+      const [statusCode, message] = errors[result.error];
+      res.status(statusCode).json({ message });
+      return;
     }
-    if (job.status === 'Archived' && status !== 'Archived') {
-      res.status(409).json({ message: 'Archived jobs cannot be reopened' }); return;
-    }
-    if (status === 'Open' && job.expiresAt && job.expiresAt <= new Date()) {
-      res.status(409).json({ message: 'Update the expiry date before reopening this job' }); return;
-    }
-    const previousStatus = job.status;
-    job.status = status;
-    await job.save();
-    await recordAuditEvent({ actorId: req.user!._id, action: 'job.status_changed', entityType: 'Job', entityId: job._id, metadata: { from: previousStatus, to: status }, requestId: req.header('x-request-id') });
-    res.json({ message: `Job ${status.toLowerCase()} successfully`, job });
+    res.json({ message: `Job ${status.toLowerCase()} successfully`, job: result.job });
   } catch (error: unknown) {
     console.error('Failed to change job lifecycle', error);
     res.status(500).json({ message: 'Unable to change job status' });
