@@ -2,6 +2,7 @@
  * LEARNING NOTE: Authentication rate limiting uses an atomic MongoDB counter shared across server instances.
  * Interview tip: explain fixed windows, atomic increments, TTL cleanup, and why proxy trust must be configured deliberately.
  */
+import { logRequestError } from '../utils/safeLogger';
 import { createHash } from 'node:crypto';
 import { Request, Response, NextFunction } from 'express';
 import RateLimitBucket from '../models/RateLimitBucket';
@@ -37,12 +38,7 @@ export const authRateLimit = async (req: Request, res: Response, next: NextFunct
     next();
   } catch (error) {
     // Fail closed: authentication must not silently lose its abuse protection during a database outage.
-    console.error(JSON.stringify({
-      level: 'error',
-      event: 'auth_rate_limit_unavailable',
-      path: req.path,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    }));
+    logRequestError('auth_rate_limit_unavailable', error, req, res, 'auth_rate_limit');
     res.status(503).json({ message: 'Authentication is temporarily unavailable' });
   }
 };
