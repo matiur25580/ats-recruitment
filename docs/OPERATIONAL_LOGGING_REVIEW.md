@@ -11,6 +11,7 @@
 - Request logging records route templates instead of raw request paths. Query strings and dynamic path parameter values are not included.
 - The shared logger never serializes error messages or stack traces. Error names and codes are accepted only when they match conservative character/length rules.
 - SMTP delivery failures use the shared safe logger and do not include recipient addresses, subjects, provider response bodies, or raw error messages.
+- Rate-limit infrastructure failures use the same request-aware logger and do not include raw request paths or database error messages.
 - Audit outbox worker failures use the same safe error logger.
 - Startup failures no longer print raw error objects; Cloudinary credential-presence console output has been removed.
 - The legacy dashboard no longer prints raw Axios error objects to the browser console; it displays generic user-facing failure messages.
