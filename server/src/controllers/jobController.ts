@@ -134,7 +134,7 @@ export const updateJob = async (req: AuthRequest, res: Response): Promise<void> 
         invalid: [400, 'Please provide all valid job details'],
         invalid_expiry: [400, 'Job expiry must be a valid future date'],
       } as const;
-      const [status, message] = errors[result.error];
+      const [status, message] = errors[result.error as keyof typeof errors];
       res.status(status).json({ message });
       return;
     }
