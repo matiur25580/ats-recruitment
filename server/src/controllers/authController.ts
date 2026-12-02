@@ -3,11 +3,15 @@
  * Interview tip: explain what data this layer owns and which layer calls it.
  */
 import { Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User';
 import generateToken from '../utils/generateToken';
 import { isValidEmail, isValidPassword } from '../utils/validation';
 import { sendEmail } from '../utils/mailer';
+
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('hireflow-dummy-password-not-used-for-login', 10);
+const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
 
 const isDuplicateKeyError = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
@@ -71,15 +75,17 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
     }
 
     const user = await User.findOne({ email });
+    // Perform comparable bcrypt work for unknown accounts to reduce account-enumeration timing signals.
     if (!user) {
-      res.status(404).json({ message: 'This email does not exist. Please register first.' });
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+      res.status(401).json({ message: INVALID_CREDENTIALS_MESSAGE });
       return;
     }
 
     // Compare the submitted password exactly once; bcrypt is intentionally expensive.
     const passwordMatches = await user.matchPassword(password);
     if (!passwordMatches) {
-      res.status(401).json({ message: 'Incorrect password. Please try again.' });
+      res.status(401).json({ message: INVALID_CREDENTIALS_MESSAGE });
       return;
     }
 

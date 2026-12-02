@@ -13,6 +13,7 @@ import statsRoutes from './routes/statsRoutes';
 import profileRoutes from './routes/profileRoutes';
 import adminRoutes from './routes/adminRoutes';
 import { requestLogger } from './middlewares/requestLogger';
+import { securityHeaders } from './middlewares/securityHeaders';
 import { errorHandler, notFoundHandler } from './middlewares/errorMiddleware';
 
 dotenv.config();
@@ -35,6 +36,7 @@ export const createApp = (): express.Express => {
     .map((origin) => origin.trim())
     .filter(Boolean);
 
+  app.use(securityHeaders);
   app.use(cors({
     origin: (origin, callback) => {
       if (!origin || allowedOrigins.includes(origin)) {
