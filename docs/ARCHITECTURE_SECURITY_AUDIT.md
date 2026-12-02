@@ -21,7 +21,7 @@ The older review must not be used as a description of current code: several of i
 | HFS-03 Missing API security headers | **Addressed in code** | `securityHeaders` is mounted before routes and sets nosniff, frame denial, referrer, permissions, and production HSTS headers. CSP remains a frontend-host responsibility. |
 | HFS-04 Rate limits only on authentication | **Substantially addressed; verify coverage** | Shared MongoDB counters now provide policies for job browsing, application submission, resume upload/download, application notifications, session refresh, and password-reset email. Confirm every newly added expensive endpoint receives an appropriate policy and validate proxy/IP assumptions in the deployment environment. |
 | HFS-05 Unbounded job fields | **Addressed in code** | API and Mongoose validation bound title, description, company name, location, requirements count/item length, and vacancies. Keep client-side validation aligned with the API limits. |
-| HFS-06 PDF safety and in-memory upload pressure | **Partially addressed** | Upload size and file count are bounded, MIME metadata and PDF magic prefix are checked, upload endpoints are rate-limited, and files are stored privately. These checks do not parse/scan the PDF, detect malware, constrain parser CPU/memory, or remove in-memory concurrency pressure. |
+| HFS-06 PDF safety and in-memory upload pressure | **Improved; malware scanning remains open** | Both upload flows now share bounded multipart parsing (5 MiB, one file, bounded fields/parts), per-process concurrency control, PDF parser structural inspection, 50-page and 50,000-character limits, and a 5-second inspection deadline before remote storage/AI. These controls are not antivirus, do not sandbox the parser, and do not strictly cap parser-internal allocations. An isolated quarantine/scanning pipeline remains a production priority. |
 | HFS-07 Best-effort audit persistence | **Addressed for instrumented database operations** | Business writes and audit outbox intent share a MongoDB transaction; a worker retries delivery and uses an idempotent event projection. This depends on replica-set/sharded transaction support and does not make external side effects transactional. |
 | HFS-08 AI fairness/adversarial evaluation | **Open** | Prompt instructions and response-shape validation are not evidence of fairness, job relevance, robustness, or stable model behavior. No comprehensive evaluation corpus, fairness report, or independent validation was established by this source review. |
 | HFS-09 Password policy minimum length | **Open** | Shared validation currently accepts passwords with a minimum length of 8. Consider a longer passphrase-friendly minimum, a sensible maximum, and breached-password screening; coordinate registration/reset UI and migration behavior. |
@@ -43,9 +43,9 @@ The older review must not be used as a description of current code: several of i
 
 ## Remaining prioritized work
 
-### 1. PDF upload safety and resource isolation
+### 1. PDF malware scanning and parser isolation
 
-The current PDF prefix check is not malware scanning or parser validation. Before handling real candidate documents at scale, decide on a quarantine/scanning pipeline, parser resource/time limits, and upload concurrency controls. Add malformed/adversarial PDF fixtures and ensure a failed scan cannot make a file recruiter-accessible. Preserve the existing size/count bounds and private-storage behavior.
+The current implementation now performs structural parsing before storage, enforces file/page/text limits, a parser deadline, and a per-process multipart concurrency ceiling. These checks are not malware scanning. Before handling real candidate documents at scale, add an isolated quarantine/scanning pipeline, strict container CPU/memory limits, adversarial PDF fixtures, and a fail-closed state so a file cannot become recruiter-accessible until scanning succeeds.
 
 ### 2. AI matching governance and evaluation
 
