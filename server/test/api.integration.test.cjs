@@ -441,11 +441,14 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.ok(resetUrl, 'reset email should contain a frontend reset URL');
       const resetToken = new URL(resetUrl).hash.slice(1).split('=')[1];
 
+      const oldRefreshCookie = originalLogin.response.headers.get('set-cookie')?.split(';')[0];
       const reset = await request('/api/auth/reset-password', {
         method: 'POST', body: JSON.stringify({ token: resetToken, password: 'NewStrongPass123!' }),
       });
       assert.equal(reset.response.status, 200);
 
+      const oldRefresh = await request('/api/auth/refresh', { method: 'POST', headers: { Cookie: oldRefreshCookie } });
+      assert.equal(oldRefresh.response.status, 401);
       const oldSession = await request('/api/jobs/mine', { headers: bearer(originalLogin.body.token) });
       assert.equal(oldSession.response.status, 401);
       const newLogin = await request('/api/auth/login', {
