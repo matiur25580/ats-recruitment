@@ -11,7 +11,7 @@ Rate limits use atomic MongoDB counters shared across API instances. Each protec
 | Application status changes that trigger email notifications | 20 | 15 minutes | IP + recruiter account |
 | Password-reset email requests | 5 | 1 hour | IP + normalized target email digest |
 
-Authentication endpoints retain the existing additional limit of 10 requests per 15-minute window per IP and route. The tighter password-reset policy is applied in addition to it.
+Authentication endpoints retain the existing additional limit of 10 requests per 15-minute window per IP and route. Session refresh has a separate 60-per-15-minute IP limit. The tighter password-reset policy is applied in addition to it.
 
 ## Response behavior
 
