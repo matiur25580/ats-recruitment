@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IAuditLog extends Document {
+  eventId?: string;
   actor: mongoose.Types.ObjectId;
   action: string;
   entityType: string;
@@ -11,6 +12,7 @@ export interface IAuditLog extends Document {
 }
 
 const auditLogSchema = new Schema<IAuditLog>({
+  eventId: { type: String, maxlength: 36, immutable: true },
   actor: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   action: { type: String, required: true, maxlength: 100, index: true },
   entityType: { type: String, required: true, maxlength: 60, index: true },
@@ -19,6 +21,7 @@ const auditLogSchema = new Schema<IAuditLog>({
   requestId: { type: String, maxlength: 80, index: true },
 }, { timestamps: { createdAt: true, updatedAt: false }, strict: 'throw' });
 
+auditLogSchema.index({ eventId: 1 }, { unique: true, sparse: true });
 auditLogSchema.index({ createdAt: -1 });
 auditLogSchema.index({ action: 1, createdAt: -1 });
 auditLogSchema.index({ actor: 1, createdAt: -1 });
