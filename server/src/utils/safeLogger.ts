@@ -9,6 +9,7 @@ type SafeLogContext = {
   method?: unknown;
   path?: unknown;
   operation?: unknown;
+  attempt?: unknown;
 };
 
 const safeToken = (value: unknown, maxLength = 128): string | undefined => {
@@ -39,6 +40,9 @@ export const logSafeError = (
   const method = safeToken(context.method, 12);
   const path = safeToken(context.path, 160);
   const operation = safeToken(context.operation, 80);
+  const attempt = typeof context.attempt === 'number' && Number.isInteger(context.attempt) && context.attempt >= 0 && context.attempt <= 100
+    ? context.attempt
+    : safeToken(context.attempt, 3);
 
   console.error(JSON.stringify({
     level: 'error',
@@ -47,6 +51,7 @@ export const logSafeError = (
     ...(method ? { method } : {}),
     ...(path ? { path } : {}),
     ...(operation ? { operation } : {}),
+    ...(attempt !== undefined ? { attempt } : {}),
     errorName,
     ...(code !== undefined ? { errorCode: code } : {}),
   }));
