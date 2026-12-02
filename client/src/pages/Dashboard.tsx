@@ -14,7 +14,7 @@ import {
   Tooltip, XAxis, YAxis,
 } from 'recharts';
 import toast from 'react-hot-toast';
-import api from '../services/api';
+import api, { setAccessToken } from '../services/api';
 
 type User = { _id: string; name: string; email?: string; role: 'candidate' | 'recruiter' | 'admin' };
 type Job = { _id: string; title: string; description: string; companyName?: string; vacancies?: number; requirements?: string[]; location: string; salary: number; jobType: string; experienceLevel?: string; recruiter?: any; status?: 'Open' | 'Closed' | 'Archived'; expiresAt?: string };
@@ -57,16 +57,15 @@ const Dashboard = () => {
   useEffect(() => {
     try {
       const stored = localStorage.getItem('user');
-      const token = localStorage.getItem('token');
-      if (!stored || !token) { navigate('/login'); return; }
+      if (!stored) { navigate('/login'); return; }
       const parsed = JSON.parse(stored) as User;
       if (!parsed?._id || !['candidate', 'recruiter', 'admin'].includes(parsed.role)) {
-        localStorage.removeItem('user'); localStorage.removeItem('token'); navigate('/login'); return;
+        localStorage.removeItem('user'); navigate('/login'); return;
       }
       setUser(parsed);
       void loadDashboard(parsed);
     } catch {
-      localStorage.removeItem('user'); localStorage.removeItem('token'); navigate('/login');
+      localStorage.removeItem('user'); navigate('/login');
     }
   }, [navigate]);
 
@@ -110,8 +109,11 @@ const Dashboard = () => {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('token'); localStorage.removeItem('user'); navigate('/login');
+  const handleLogout = async () => {
+    try { await api.post('/auth/logout'); } catch { /* clear local session even when offline */ }
+    setAccessToken(null);
+    localStorage.removeItem('user');
+    navigate('/login', { replace: true });
   };
 
   const handlePostJob = async (event: React.FormEvent) => {
@@ -257,6 +259,7 @@ const Dashboard = () => {
             <div className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-400"><BriefcaseBusiness size={18}/> {isRecruiter ? 'My job posts' : 'Explore jobs'}</div>
             <div className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-400"><FileText size={18}/> {isRecruiter ? 'Applicants' : 'My applications'}</div>
             {!isRecruiter && <button onClick={() => navigate('/profile')} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"><UserRound size={18}/> My profile</button>}
+            <button onClick={() => navigate('/sessions')} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"><History size={18}/> Active sessions</button>
           </nav>
           <div className="mt-auto rounded-2xl border border-white/10 bg-white/[.04] p-4">
             <div className="mb-3 flex items-center gap-2 text-violet-300"><Sparkles size={16}/><span className="text-xs font-semibold">AI-assisted hiring</span></div>
