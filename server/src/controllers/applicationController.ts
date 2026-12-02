@@ -296,7 +296,7 @@ export const addRecruiterNote = async (req: AuthRequest, res: Response): Promise
         job_not_found: [404, 'Job not found'],
         forbidden: [403, 'Not authorized to add notes to this application'],
       } as const;
-      const [statusCode, message] = errors[result.error];
+      const [statusCode, message] = errors[result.error as keyof typeof errors];
       res.status(statusCode).json({ message });
       return;
     }
