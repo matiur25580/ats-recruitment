@@ -14,7 +14,7 @@ HireFlow uses short-lived bearer access tokens and opaque rotating refresh crede
 
 ## Refresh rotation and replay handling
 
-A refresh request atomically replaces the current token digest and appends the previous digest to the session's replay history. A previously rotated credential presented again is treated as a replay and revokes that session. Refresh attempts are rate-limited. The client shares a single in-flight refresh promise so concurrent API 401 responses do not intentionally fan out refresh requests.
+A refresh request atomically replaces the current token digest and appends the previous digest to the session's replay history. A previously rotated credential presented again is treated as a replay and revokes that session. Refresh attempts are rate-limited. The client shares a single in-flight refresh promise so concurrent API 401 responses do not intentionally fan out refresh requests. Where supported, the browser Web Locks API serializes refresh operations across tabs as well.
 
 Session records retain a bounded absolute lifetime to limit replay-history growth. Old session records are removed after their expiry by MongoDB TTL cleanup; TTL cleanup is asynchronous, while API authorization checks expiry synchronously.
 
