@@ -8,6 +8,7 @@ const Application = require('../dist/models/Application').default;
 const AuditLog = require('../dist/models/AuditLog').default;
 const RateLimitBucket = require('../dist/models/RateLimitBucket').default;
 const Session = require('../dist/models/Session').default;
+const { hashToken, parseRefreshCookie } = require('../dist/utils/sessionService');
 const cloudinary = require('../dist/config/cloudinary').default;
 const mailer = require('../dist/utils/mailer');
 let capturedResetEmail = null;
@@ -393,6 +394,14 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(listed.body.length, 1);
       assert.equal(listed.body[0].current, true);
       const sessionId = listed.body[0].id;
+      const parsedCookie = parseRefreshCookie(originalCookie.slice('hireflow_session='.length));
+      assert.ok(parsedCookie, 'refresh cookie should contain a valid opaque credential');
+      assert.equal(parsedCookie.sessionId, sessionId);
+      const persistedSession = await Session.findById(sessionId).select('+refreshTokenHash');
+      assert.ok(persistedSession);
+      assert.equal(persistedSession.refreshTokenHash, hashToken(parsedCookie.token));
+      assert.equal(persistedSession.tokenVersion, sessionUser.tokenVersion || 0);
+      assert.ok(persistedSession.expiresAt > new Date());
 
       const rotated = await request('/api/auth/refresh', { method: 'POST', headers: { Cookie: originalCookie } });
       assert.equal(rotated.response.status, 200, JSON.stringify(rotated.body));
