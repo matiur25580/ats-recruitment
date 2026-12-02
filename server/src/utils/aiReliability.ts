@@ -17,6 +17,7 @@ export interface AiProviderMetrics {
   timeouts: number;
   rejectedBusy: number;
   inFlight: number;
+  observedSince: string;
 }
 
 export class AiProviderBusyError extends Error {
@@ -41,6 +42,7 @@ const metrics: AiProviderMetrics = {
   timeouts: 0,
   rejectedBusy: 0,
   inFlight: 0,
+  observedSince: new Date().toISOString(),
 };
 
 const boundedInteger = (
@@ -149,6 +151,8 @@ export const runAiProviderRequest = async <T>(
         emitMetric('success', Date.now() - startedAt, attempts, config);
         return result;
       } catch (error: unknown) {
+        const timedOut = isAiProviderTimeout(error);
+        if (timedOut) metrics.timeouts += 1;
         const retryable = isRetryableAiProviderError(error);
         if (retryable && attempts < config.maxAttempts) {
           metrics.retries += 1;
@@ -157,8 +161,6 @@ export const runAiProviderRequest = async <T>(
         }
 
         metrics.failures += 1;
-        const timedOut = isAiProviderTimeout(error);
-        if (timedOut) metrics.timeouts += 1;
         emitMetric(timedOut ? 'timeout' : 'failed', Date.now() - startedAt, attempts, config);
         throw error;
       }
