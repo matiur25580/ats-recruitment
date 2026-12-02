@@ -24,7 +24,7 @@ const Login = () => {
     try {
       const response = await api.post('/auth/login', { email: email.trim(), password });
       setAccessToken(response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data));
+      localStorage.setItem('user', JSON.stringify({ _id: response.data._id, name: response.data.name, email: response.data.email, role: response.data.role }));
       toast.success('Welcome back!', { id: loadingToast });
       navigate('/dashboard');
     } catch (error: any) {
