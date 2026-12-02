@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 
 const generateToken = (userId: string, tokenVersion = 0, sessionId?: string) => {
   const secret = process.env.JWT_SECRET;
@@ -8,6 +9,7 @@ const generateToken = (userId: string, tokenVersion = 0, sessionId?: string) => 
     expiresIn: '10m',
     issuer: 'hireflow-api',
     audience: 'hireflow-client',
+    jwtid: randomUUID(),
   });
 };
 
