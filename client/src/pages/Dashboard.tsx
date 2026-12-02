@@ -14,7 +14,7 @@ import {
   Tooltip, XAxis, YAxis,
 } from 'recharts';
 import toast from 'react-hot-toast';
-import api from '../services/api';
+import api, { setAccessToken } from '../services/api';
 
 type User = { _id: string; name: string; email?: string; role: 'candidate' | 'recruiter' | 'admin' };
 type Job = { _id: string; title: string; description: string; companyName?: string; vacancies?: number; requirements?: string[]; location: string; salary: number; jobType: string; experienceLevel?: string; recruiter?: any; status?: 'Open' | 'Closed' | 'Archived'; expiresAt?: string };
@@ -57,11 +57,10 @@ const Dashboard = () => {
   useEffect(() => {
     try {
       const stored = localStorage.getItem('user');
-      const token = localStorage.getItem('token');
-      if (!stored || !token) { navigate('/login'); return; }
+      if (!stored) { navigate('/login'); return; }
       const parsed = JSON.parse(stored) as User;
       if (!parsed?._id || !['candidate', 'recruiter', 'admin'].includes(parsed.role)) {
-        localStorage.removeItem('user'); localStorage.removeItem('token'); navigate('/login'); return;
+        localStorage.removeItem('user'); navigate('/login'); return;
       }
       setUser(parsed);
       void loadDashboard(parsed);
@@ -110,8 +109,11 @@ const Dashboard = () => {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('token'); localStorage.removeItem('user'); navigate('/login');
+  const handleLogout = async () => {
+    try { await api.post('/auth/logout'); } catch { /* clear local session even when offline */ }
+    setAccessToken(null);
+    localStorage.removeItem('user');
+    navigate('/login', { replace: true });
   };
 
   const handlePostJob = async (event: React.FormEvent) => {
