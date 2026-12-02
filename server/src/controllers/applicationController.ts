@@ -222,7 +222,7 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response): 
         res.status(409).json({ message: `Cannot change application status from ${result.previousStatus} to ${status}` });
         return;
       }
-      const [statusCode, message] = errors[result.error];
+      const [statusCode, message] = errors[result.error as keyof typeof errors];
       res.status(statusCode).json({ message });
       return;
     }
