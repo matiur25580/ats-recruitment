@@ -1,11 +1,11 @@
 import { Request, Response } from 'express';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import User from '../models/User';
 import Session from '../models/Session';
 import generateToken from '../utils/generateToken';
 import {
   clearRefreshCookie, hashToken, parseRefreshCookie, REFRESH_COOKIE_NAME,
-  refreshCookieOptions, SESSION_TTL_MS,
+  refreshCookieOptions,
 } from '../utils/sessionService';
 import { AuthRequest } from '../middlewares/authMiddleware';
 
