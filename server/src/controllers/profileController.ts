@@ -6,6 +6,7 @@ import { Response } from 'express';
 import User, { IEducation, IExperience } from '../models/User';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import cloudinary from '../config/cloudinary';
+import { inspectPdfBuffer } from '../utils/pdfSecurity';
 
 const text = (value: unknown, max: number): string | undefined => {
   if (typeof value !== 'string') return undefined;
@@ -114,8 +115,12 @@ export const updateCandidateProfile = async (req: AuthRequest, res: Response): P
 export const uploadCandidateResume = async (req: AuthRequest, res: Response): Promise<void> => {
   let newPublicId: string | undefined;
   try {
-    if (!req.file || req.file.mimetype !== 'application/pdf' || req.file.buffer.subarray(0, 5).toString() !== '%PDF-') {
+    if (!req.file || req.file.mimetype !== 'application/pdf') {
       res.status(400).json({ message: 'Please upload a valid PDF resume' }); return;
+    }
+    const pdfInspection = await inspectPdfBuffer(req.file.buffer);
+    if (!pdfInspection.valid) {
+      res.status(400).json({ message: 'Resume must be a readable PDF with no more than 50 pages and 50000 extracted characters' }); return;
     }
     const user = await User.findById(req.user!._id).select('+resumePublicId');
     if (!user) { res.status(404).json({ message: 'Profile not found' }); return; }
