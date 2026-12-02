@@ -26,10 +26,10 @@ Each logical provider operation emits one structured `ai_provider_request_comple
 
 The event deliberately excludes prompts, resume text, candidate identifiers, model output, credentials, and raw provider error messages. The service's existing safe error logger records only bounded error name/code and operation context.
 
-A process-local metrics snapshot is available to code through `getAiProviderMetrics()`; it is diagnostic state and resets when the process restarts. It is not a durable metrics backend or cross-instance aggregation.
+A process-local metrics snapshot is available through `getAiProviderMetrics()` and the admin-only `GET /api/admin/ai-provider-metrics` endpoint. The endpoint requires an authenticated admin session, sends `Cache-Control: no-store`, and returns only the configured non-secret policy and counters—never candidate, resume, prompt, provider response, or credential data. `observedSince` identifies when the current process began collecting counters. The snapshot resets when the process restarts; it is not a durable metrics backend or cross-instance aggregation. Timeout counters track timed-out attempts even when a later retry succeeds.
 
 ## Verification and limitations
 
-Unit tests cover configuration bounds, transient retry, permanent-error no-retry, timeout classification, concurrency rejection, and privacy-safe metrics. CI does not call the live Gemini API. Validate the configured timeout and provider behavior with a manual smoke test after deployment, and review real provider latency/error rates in the deployment's logging/metrics platform.
+Unit tests cover configuration bounds, transient retry, permanent-error no-retry, timeout classification, timeout-attempt accounting after recovery, concurrency rejection, and privacy-safe metrics. MongoDB-backed API integration tests verify that only admins can read the metrics endpoint. CI does not call the live Gemini API. Validate the configured timeout and provider behavior with a manual smoke test after deployment, and review real provider latency/error rates in the deployment's logging/metrics platform.
 
 The SDK's client-side timeout aborts the HTTP request where supported, but aborting the client request does not guarantee that the provider stops processing or that usage charges are avoided. Retry attempts may incur additional provider usage; the two-attempt maximum bounds that exposure.
