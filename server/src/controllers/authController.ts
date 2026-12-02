@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User';
 import { issueSession } from '../utils/sessionService';
+import Session from '../models/Session';
 import { isValidEmail, isValidPassword } from '../utils/validation';
 import { sendEmail } from '../utils/mailer';
 
@@ -171,6 +172,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
     user.passwordResetExpiresAt = undefined;
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    await Session.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
 
     res.status(200).json({ message: 'Your password has been reset successfully. Please sign in with your new password.' });
   } catch (error: unknown) {
