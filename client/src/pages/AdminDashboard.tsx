@@ -7,7 +7,7 @@ import { Activity, BriefcaseBusiness, Users, UserRoundCheck, FileText, LogOut, R
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import api from '../services/api';
+import api, { setAccessToken } from '../services/api';
 
 type Overview = {
   totals: { users: number; candidates: number; recruiters: number; jobs: number; applications: number };
@@ -41,10 +41,11 @@ const AdminDashboard = () => {
 
   useEffect(() => { void loadOverview(); }, []);
 
-  const logout = () => {
-    localStorage.removeItem('token');
+  const logout = async () => {
+    try { await api.post('/auth/logout'); } catch { /* clear local session even when offline */ }
+    setAccessToken(null);
     localStorage.removeItem('user');
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   const totals = overview?.totals;
@@ -63,7 +64,7 @@ const AdminDashboard = () => {
       <header className="border-b border-slate-200/80 bg-white/90 px-4 py-4 backdrop-blur sm:px-7">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-700 text-white shadow-lg shadow-violet-900/20"><ShieldCheck size={22}/></div><div><p className="text-lg font-extrabold tracking-tight">HireFlow<span className="text-violet-600">.</span></p><p className="text-xs text-slate-400">Platform administration</p></div></div>
-          <div className="flex items-center gap-2"><button onClick={() => void loadOverview(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''}/><span className="hidden sm:inline">Refresh</span></button><button onClick={logout} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2.5 text-sm font-semibold text-white hover:bg-slate-700"><LogOut size={15}/><span className="hidden sm:inline">Sign out</span></button></div>
+          <div className="flex items-center gap-2"><button onClick={() => navigate('/sessions')} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"><ShieldCheck size={15}/><span className="hidden sm:inline">Sessions</span></button><button onClick={() => void loadOverview(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''}/><span className="hidden sm:inline">Refresh</span></button><button onClick={logout} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2.5 text-sm font-semibold text-white hover:bg-slate-700"><LogOut size={15}/><span className="hidden sm:inline">Sign out</span></button></div>
         </div>
       </header>
 
