@@ -29,7 +29,7 @@ const sanitizeValue = (value: unknown, depth = 0): unknown => {
   return output;
 };
 
-const safeMetadata = (metadata?: Record<string, unknown>): Record<string, unknown> => {
+export const sanitizeAuditMetadata = (metadata?: Record<string, unknown>): Record<string, unknown> => {
   if (!metadata) return {};
   const sanitized = sanitizeValue(metadata);
   if (!sanitized || typeof sanitized !== 'object' || Array.isArray(sanitized)) return {};
@@ -51,7 +51,7 @@ export const recordAuditEvent = async (input: AuditInput): Promise<boolean> => {
     action: input.action.slice(0, 100),
     entityType: input.entityType.slice(0, 60),
     entityId: input.entityId,
-    metadata: safeMetadata(input.metadata),
+    metadata: sanitizeAuditMetadata(input.metadata),
     ...(input.requestId ? { requestId: input.requestId.slice(0, 80) } : {}),
   };
 
