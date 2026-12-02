@@ -4,7 +4,7 @@
 
 **AI-assisted Applicant Tracking System for candidate discovery and recruiter workflows.**
 
-[![CI](https://github.com/matiur25580/ats-recruitment-system/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/matiur25580/ats-recruitment-system/actions/workflows/ci.yml)
+[![CI](https://github.com/matiur25580/ats-recruitment/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/matiur25580/ats-recruitment/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22-43853d?logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -57,7 +57,7 @@ The platform also includes **AI-assisted resume-to-job analysis** using Google G
 | Layer | Technologies |
 |---|---|
 | Frontend | React 19, TypeScript, Vite |
-| Styling and UI | Tailwind CSS 3, custom CSS, Lucide React, React Hot Toast |
+| Styling and UI | Tailwind CSS 4, custom CSS, Lucide React, React Hot Toast |
 | Routing and API | React Router, Axios |
 | Visualization | Recharts |
 | Backend | Node.js 22, Express 5, TypeScript |
@@ -124,8 +124,8 @@ Cloudinary, Gemini, and SMTP are optional if you are not testing their respectiv
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/matiur25580/ats-recruitment-system.git
-cd ats-recruitment-system
+git clone https://github.com/matiur25580/ats-recruitment.git
+cd ats-recruitment
 ```
 
 ### 2. Install backend dependencies
@@ -280,7 +280,7 @@ Cloudinary, SMTP, and Gemini provider calls are not treated as live checks in no
 
 See the **[Render + Vercel + MongoDB Atlas deployment guide](DEPLOYMENT.md)** for production topology, build settings, environment variables, Atlas network restrictions, and post-deployment checks.
 
-A Render Blueprint is provided at `render.yaml`; Vercel SPA routing is configured in `client/vercel.json`.
+A Render Blueprint is provided at `render.yaml` with automatic deploys disabled; Vercel SPA routing is configured in `client/vercel.json`. Deployments are intentionally manual and should be started by the repository owner after reviewing and merging the intended changes.
 
 ### Manual integration smoke test
 
@@ -393,7 +393,7 @@ The following 12 laptop-format screens are **illustrative interface concepts**, 
 
 ## Contribution workflow
 
-The README documents `upgrade/ats-complete-modern` as the active development branch for the current upgrade. Keep feature work on a dedicated branch rather than pushing directly to `main`.
+Keep feature work on a dedicated branch and open a pull request into `main`; do not push feature work directly to `main`.
 
 Before opening a pull request:
 1. Run frontend lint and production build.
