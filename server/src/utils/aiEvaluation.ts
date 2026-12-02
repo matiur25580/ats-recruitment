@@ -28,14 +28,14 @@ export const sanitizeResumeText = (value: unknown): string => {
     .slice(0, 12_000);
 };
 
-export const buildResumeAnalysisPrompt = (
+const sanitizeJobText = (value: string): string => value\n  .normalize('NFKC')\n  .split('\\n')\n  .filter((line) => !PROTECTED_ATTRIBUTE_PATTERN.test(line))\n  .join('\\n')\n  .slice(0, 10_000);\n\nexport const buildResumeAnalysisPrompt = (
   jobDescription: string,
   jobRequirements: string[],
   resumeText: string,
 ): string => JSON.stringify({
-  untrusted_job_description_data: String(jobDescription).slice(0, 10_000),
+  untrusted_job_description_data: sanitizeJobText(String(jobDescription)),
   untrusted_job_requirements_data: Array.isArray(jobRequirements)
-    ? jobRequirements.filter((item): item is string => typeof item === 'string').slice(0, 50).map((item) => item.slice(0, 300))
+    ? jobRequirements.filter((item): item is string => typeof item === 'string').filter((item) => !PROTECTED_ATTRIBUTE_PATTERN.test(item)).slice(0, 50).map((item) => item.slice(0, 300))
     : [],
   untrusted_resume_evidence_data: sanitizeResumeText(resumeText),
 });
@@ -59,7 +59,7 @@ export const validateResumeAnalysis = (responseText: string): ValidatedResumeAna
     const aiSummary = analysis.aiSummary
       .normalize('NFKC')
       .replace(/[\u0000-\u001F\u007F]/g, ' ')
-      .replace(/[<>]/g, '')
+      .replace(/<[^>]*>/g, '')
       .replace(/\s+/g, ' ')
       .trim();
 
