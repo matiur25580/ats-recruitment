@@ -369,6 +369,14 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(malformed.response.status, 400);
       assert.equal(cloudinaryUploadCount, uploadCountBeforeInvalidPdf, 'malformed PDFs must be rejected before remote storage');
 
+      const oversizedForm = new FormData();
+      oversizedForm.append('resume', new Blob([Buffer.alloc(5 * 1024 * 1024 + 1, 0x41)], { type: 'application/pdf' }), 'oversized.pdf');
+      const oversized = await request('/api/profile/resume', {
+        method: 'POST', headers: bearer(candidateToken), body: oversizedForm,
+      });
+      assert.equal(oversized.response.status, 413);
+      assert.equal(cloudinaryUploadCount, uploadCountBeforeInvalidPdf, 'oversized files must be rejected before remote storage');
+
       const profileForm = new FormData();
       profileForm.append('resume', new Blob([createPdfBuffer('profile resume content')], { type: 'application/pdf' }), 'profile-resume.pdf');
       const uploaded = await request('/api/profile/resume', {
