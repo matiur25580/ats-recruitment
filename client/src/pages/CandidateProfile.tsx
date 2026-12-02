@@ -10,7 +10,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../services/api';
+import api, { setAccessToken } from '../services/api';
 
 type Experience = {
   title: string; company: string; location: string; startDate: string;
@@ -45,12 +45,12 @@ const CandidateProfile = () => {
   // On mount, validate the local session and role before requesting private profile data.
   useEffect(() => {
     const stored = localStorage.getItem('user');
-    if (!localStorage.getItem('token') || !stored) { navigate('/login', { replace: true }); return; }
+    if (!stored) { navigate('/login', { replace: true }); return; }
     try {
       const user = JSON.parse(stored);
       if (user?.role !== 'candidate') { navigate('/dashboard', { replace: true }); return; }
     } catch {
-      localStorage.removeItem('user'); localStorage.removeItem('token');
+      localStorage.removeItem('user');
       navigate('/login', { replace: true }); return;
     }
     void loadProfile();
