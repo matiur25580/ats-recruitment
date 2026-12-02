@@ -70,10 +70,10 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
     const nextHash = hashToken(nextRefreshToken);
     const now = new Date();
     const rotated = await Session.findOneAndUpdate(
-      { _id: session._id, refreshTokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now } },
+      { _id: session._id, refreshTokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now }, absoluteExpiresAt: { $gt: now } },
       {
-        $set: { refreshTokenHash: nextHash, lastUsedAt: now, expiresAt: new Date(now.getTime() + SESSION_TTL_MS) },
-        $push: { usedRefreshTokenHashes: { $each: [presentedHash], $slice: -5 } },
+        $set: { refreshTokenHash: nextHash, lastUsedAt: now, expiresAt: new Date(Math.min(now.getTime() + SESSION_TTL_MS, session.absoluteExpiresAt.getTime())) },
+        $push: { usedRefreshTokenHashes: presentedHash },
       },
       { new: true },
     );
@@ -97,7 +97,7 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
     res.json({
       token: generateToken(user._id.toString(), user.tokenVersion || 0, session.id),
       user: publicUser(user),
-      expiresAt: session.expiresAt,
+      expiresAt: rotated.expiresAt,
     });
   } catch (error: unknown) {
     console.error('Session refresh failed', error instanceof Error ? error.message : 'Unknown error');
