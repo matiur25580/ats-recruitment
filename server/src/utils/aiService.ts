@@ -5,6 +5,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import dotenv from 'dotenv';
 import { logSafeError } from './safeLogger';
+import { runAiProviderRequest } from './aiReliability';
 import { buildResumeAnalysisPrompt, validateResumeAnalysis, ValidatedResumeAnalysis } from './aiEvaluation';
 const { PDFParse } = require('pdf-parse');
 
@@ -54,7 +55,7 @@ export const analyzeResumeWithAI = async (
     });
 
     const prompt = buildResumeAnalysisPrompt(jobDescription, jobRequirements, extractedText);
-    const result = await model.generateContent(prompt);
+    const result = await runAiProviderRequest(({ timeout }) => model.generateContent(prompt, { timeout }));
     const validated = validateResumeAnalysis(result.response.text());
     if (!validated) throw new Error('AI response failed strict output validation');
     return validated;
