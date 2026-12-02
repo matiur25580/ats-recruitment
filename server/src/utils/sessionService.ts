@@ -52,6 +52,6 @@ export const parseRefreshCookie = (value?: string): { sessionId: string; token: 
   if (separator < 1 || separator === value.length - 1) return null;
   const sessionId = value.slice(0, separator);
   const token = value.slice(separator + 1);
-  if (!/^[a-f\\d]{24}$/i.test(sessionId) || !/^[A-Za-z0-9_-]{40,100}$/.test(token)) return null;
+  if (!/^[a-f0-9]{24}$/i.test(sessionId) || !/^[A-Za-z0-9_-]{40,100}$/.test(token)) return null;
   return { sessionId, token };
 };
