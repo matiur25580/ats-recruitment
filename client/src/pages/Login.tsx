@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, BriefcaseBusiness, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, Sparkles } from 'lucide-react';
-import api from '../services/api';
+import api, { setAccessToken } from '../services/api';
 import toast from 'react-hot-toast';
 
 // Login page: collect credentials, ask the backend to verify them, then establish the client session.
@@ -23,8 +23,8 @@ const Login = () => {
     const loadingToast = toast.loading('Signing you in…');
     try {
       const response = await api.post('/auth/login', { email: email.trim(), password });
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data));
+      setAccessToken(response.data.token);
+      localStorage.setItem('user', JSON.stringify({ _id: response.data._id, name: response.data.name, email: response.data.email, role: response.data.role }));
       toast.success('Welcome back!', { id: loadingToast });
       navigate('/dashboard');
     } catch (error: any) {
