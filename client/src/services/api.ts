@@ -1,7 +1,7 @@
 import axios, { InternalAxiosRequestConfig } from 'axios';
 
 let accessToken: string | null = null;
-let refreshPromise: Promise<string> | null = null;
+let refreshPromise: Promise<{ token: string; user: unknown }> | null = null;
 
 export const setAccessToken = (token: string | null): void => {
   accessToken = token;
@@ -20,6 +20,20 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+export const refreshAccessToken = (): Promise<{ token: string; user: unknown }> => {
+  if (!refreshPromise) {
+    refreshPromise = api.post('/auth/refresh')
+      .then((response) => {
+        const token = response.data?.token;
+        if (typeof token !== 'string') throw new Error('Refresh response did not include an access token');
+        setAccessToken(token);
+        return { token, user: response.data.user };
+      })
+      .finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
+};
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -33,18 +47,8 @@ api.interceptors.response.use(
 
     config._sessionRetry = true;
     try {
-      if (!refreshPromise) {
-        refreshPromise = api.post('/auth/refresh')
-          .then((response) => {
-            const token = response.data?.token;
-            if (typeof token !== 'string') throw new Error('Refresh response did not include an access token');
-            setAccessToken(token);
-            return token;
-          })
-          .finally(() => { refreshPromise = null; });
-      }
-      const token = await refreshPromise;
-      config.headers.Authorization = `Bearer ${token}`;
+      const session = await refreshAccessToken();
+      config.headers.Authorization = `Bearer ${session.token}`;
       return api(config);
     } catch (refreshError) {
       setAccessToken(null);
