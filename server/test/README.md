@@ -9,12 +9,20 @@ From the `server` directory:
 ```bash
 npm ci
 npm run build
-MONGO_URI=mongodb://127.0.0.1:27017/hireflow_integration_test \
+MONGO_URI=mongodb://127.0.0.1:27017/hireflow_integration_test?replicaSet=rs0 \
 JWT_SECRET=integration-test-secret-at-least-32-characters \
 CLOUDINARY_CLOUD_NAME=test-cloud \
 CLOUDINARY_API_KEY=123456789 \
 CLOUDINARY_API_SECRET=test-cloudinary-secret \
 npm test
+```
+
+Run MongoDB as a replica set before the test command (the suite exercises multi-document transactions):
+
+```bash
+mongod --replSet rs0 --bind_ip 127.0.0.1 --port 27017
+# In another terminal, once per local data directory:
+mongosh --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
 ```
 
 Use a dedicated disposable test database. The integration suite drops that database when it finishes.
@@ -29,7 +37,7 @@ Use a dedicated disposable test database. The integration suite drops that datab
 - Candidate response privacy (no recruiter notes or private storage identifiers)
 - Recruiter-only application visibility and note creation
 - Application and candidate-profile resume upload flows using a deterministic Cloudinary SDK stub, private download URL generation, and profile resume deletion
-- Admin-only paginated audit feed and safe activity metadata
+- Admin-only paginated audit feed, safe activity metadata, and transactional outbox rollback/retry/idempotency
 - SMTP input validation, transient retry and permanent failure behavior using a fake transport
 - Resume download authorization for the candidate and owning recruiter, with unrelated recruiters denied
 - Application status history, idempotent updates, allowed transitions, and candidate write denial
