@@ -7,6 +7,8 @@ const Job = require('../dist/models/Job').default;
 const Application = require('../dist/models/Application').default;
 const AuditLog = require('../dist/models/AuditLog').default;
 const RateLimitBucket = require('../dist/models/RateLimitBucket').default;
+const Session = require('../dist/models/Session').default;
+const { hashToken, parseRefreshCookie } = require('../dist/utils/sessionService');
 const cloudinary = require('../dist/config/cloudinary').default;
 const mailer = require('../dist/utils/mailer');
 let capturedResetEmail = null;
@@ -52,7 +54,7 @@ const bearer = (token) => ({ Authorization: `Bearer ${token}` });
 test('MongoDB-backed API integration: auth, roles, job ownership, applications and private data', async (t) => {
   assert.ok(process.env.MONGO_URI, 'MONGO_URI must point to an isolated test database');
   await mongoose.connect(process.env.MONGO_URI);
-  await Promise.all([User.init(), Job.init(), Application.init(), AuditLog.init(), RateLimitBucket.init()]);
+  await Promise.all([User.init(), Job.init(), Application.init(), AuditLog.init(), RateLimitBucket.init(), Session.init()]);
 
   server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -377,6 +379,65 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(blocked.response.headers.get('x-ratelimit-remaining'), '0');
     });
 
+    await t.test('refresh rotation, session listing, revocation and reuse detection work', async () => {
+      const sessionUser = await User.create({ name: 'Session User', email: 'session.integration@example.test', password: 'StrongPass123!', role: 'candidate' });
+      const login = await request('/api/auth/login', {
+        method: 'POST', body: JSON.stringify({ email: sessionUser.email, password: 'StrongPass123!' }),
+      });
+      assert.equal(login.response.status, 200);
+      const originalCookie = login.response.headers.get('set-cookie')?.split(';')[0];
+      assert.ok(originalCookie?.startsWith('hireflow_session='));
+      const originalToken = login.body.token;
+
+      const listed = await request('/api/auth/sessions', { headers: bearer(originalToken) });
+      assert.equal(listed.response.status, 200);
+      assert.equal(listed.body.length, 1);
+      assert.equal(listed.body[0].current, true);
+      const sessionId = listed.body[0].id;
+      const parsedCookie = parseRefreshCookie(originalCookie.slice('hireflow_session='.length));
+      assert.ok(parsedCookie, 'refresh cookie should contain a valid opaque credential');
+      assert.equal(parsedCookie.sessionId, sessionId);
+      const persistedSession = await Session.findById(sessionId).select('+refreshTokenHash');
+      assert.ok(persistedSession);
+      assert.equal(persistedSession.refreshTokenHash, hashToken(parsedCookie.token));
+      assert.equal(persistedSession.tokenVersion, sessionUser.tokenVersion || 0);
+      assert.ok(persistedSession.expiresAt > new Date());
+
+      const rotated = await request('/api/auth/refresh', { method: 'POST', headers: { Cookie: originalCookie } });
+      assert.equal(rotated.response.status, 200, JSON.stringify(rotated.body));
+      assert.notEqual(rotated.body.token, originalToken);
+      const rotatedCookie = rotated.response.headers.get('set-cookie')?.split(';')[0];
+      assert.ok(rotatedCookie);
+      const parsedRotatedCookie = parseRefreshCookie(rotatedCookie.slice('hireflow_session='.length));
+      assert.ok(parsedRotatedCookie, 'rotated response should set a valid refresh credential');
+      const rotatedSession = await Session.findById(sessionId).select('+refreshTokenHash');
+      assert.ok(rotatedSession);
+      assert.notEqual(rotatedSession.refreshTokenHash, persistedSession.refreshTokenHash);
+      assert.equal(rotatedSession.refreshTokenHash, hashToken(parsedRotatedCookie.token));
+
+      const stillActive = await request('/api/profile', { headers: bearer(rotated.body.token) });
+      assert.equal(stillActive.response.status, 200);
+
+      const revoked = await request(`/api/auth/sessions/${sessionId}`, {
+        method: 'DELETE', headers: bearer(rotated.body.token),
+      });
+      assert.equal(revoked.response.status, 204);
+      const immediatelyRevoked = await request('/api/profile', { headers: bearer(rotated.body.token) });
+      assert.equal(immediatelyRevoked.response.status, 401);
+
+      const replayUser = await User.create({ name: 'Replay User', email: 'replay.integration@example.test', password: 'StrongPass123!', role: 'candidate' });
+      const replayLogin = await request('/api/auth/login', {
+        method: 'POST', body: JSON.stringify({ email: replayUser.email, password: 'StrongPass123!' }),
+      });
+      const replayCookie = replayLogin.response.headers.get('set-cookie')?.split(';')[0];
+      const firstRefresh = await request('/api/auth/refresh', { method: 'POST', headers: { Cookie: replayCookie } });
+      assert.equal(firstRefresh.response.status, 200);
+      const replayAttempt = await request('/api/auth/refresh', { method: 'POST', headers: { Cookie: replayCookie } });
+      assert.equal(replayAttempt.response.status, 401);
+      const compromisedSession = await request('/api/profile', { headers: bearer(firstRefresh.body.token) });
+      assert.equal(compromisedSession.response.status, 401);
+    });
+
     await t.test('password recovery uses one-time expiring tokens and revokes existing sessions', async () => {
       const recoveryUser = await User.create({ name: 'Recovery User', email: 'recovery.integration@example.test', password: 'OriginalPass123!', role: 'candidate' });
       const originalLogin = await request('/api/auth/login', {
@@ -394,11 +455,14 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.ok(resetUrl, 'reset email should contain a frontend reset URL');
       const resetToken = new URL(resetUrl).hash.slice(1).split('=')[1];
 
+      const oldRefreshCookie = originalLogin.response.headers.get('set-cookie')?.split(';')[0];
       const reset = await request('/api/auth/reset-password', {
         method: 'POST', body: JSON.stringify({ token: resetToken, password: 'NewStrongPass123!' }),
       });
       assert.equal(reset.response.status, 200);
 
+      const oldRefresh = await request('/api/auth/refresh', { method: 'POST', headers: { Cookie: oldRefreshCookie } });
+      assert.equal(oldRefresh.response.status, 401);
       const oldSession = await request('/api/jobs/mine', { headers: bearer(originalLogin.body.token) });
       assert.equal(oldSession.response.status, 401);
       const newLogin = await request('/api/auth/login', {
