@@ -145,6 +145,9 @@ MONGO_URI=mongodb://127.0.0.1:27017/ats_recruitment
 JWT_SECRET=replace_with_a_random_secret_at_least_32_characters_long
 CORS_ORIGIN=http://localhost:5173
 
+# Optional: required to create and verify signed audit integrity checkpoints (32+ random bytes)
+AUDIT_INTEGRITY_KEY=
+
 # Required only for private resume upload and delivery
 CLOUDINARY_CLOUD_NAME=
 CLOUDINARY_API_KEY=
