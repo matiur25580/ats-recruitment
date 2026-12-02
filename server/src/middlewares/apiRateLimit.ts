@@ -105,6 +105,11 @@ export const applicationNotificationRateLimit = createApiRateLimit({
   message: 'Too many application status notifications. Please wait before updating more applications.',
 });
 
+export const sessionRefreshRateLimit = createApiRateLimit({
+  policy: 'session_refresh', windowMs: 15 * minute, maxRequests: 60,
+  message: 'Too many session refresh attempts. Please sign in again later.',
+});
+
 export const passwordResetEmailRateLimit = createApiRateLimit({
   policy: 'password_reset_email', windowMs: hour, maxRequests: 5,
   message: 'Too many password reset requests. Please try again later.',
