@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api, { setAccessToken } from '../services/api';
 import AuditOperationsPanel from '../components/AuditOperationsPanel';
+import AuditLogExplorer from '../components/AuditLogExplorer';
 
 type Overview = {
   totals: { users: number; candidates: number; recruiters: number; jobs: number; applications: number };
@@ -85,6 +86,8 @@ const AdminDashboard = () => {
         </section>
 
         <AuditOperationsPanel />
+
+        <AuditLogExplorer />
 
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <article className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"><div className="mb-4 flex items-center justify-between"><div><h2 className="font-bold">Recently posted jobs</h2><p className="mt-1 text-xs text-slate-400">Latest roles across the platform</p></div><BriefcaseBusiness className="text-violet-500" size={19}/></div>{overview?.recentJobs.length ? <div className="divide-y divide-slate-100">{overview.recentJobs.map(job=><div key={job._id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-800">{job.title}</p><p className="mt-1 truncate text-xs text-slate-400">{job.location} · {job.jobType} · {job.recruiter?.name || 'Recruiter'}</p></div><span className="shrink-0 text-xs text-slate-400">{formatDate(job.createdAt)}</span></div>)}</div> : <Empty message="No jobs have been posted yet."/>}</article>
