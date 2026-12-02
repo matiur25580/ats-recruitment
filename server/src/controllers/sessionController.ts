@@ -8,7 +8,7 @@ import {
   refreshCookieOptions, SESSION_TTL_MS,
 } from '../utils/sessionService';
 import { AuthRequest } from '../middlewares/authMiddleware';
-import { recordAuditEvent } from '../utils/audit';
+import { enqueueAuditEvent, withAuditTransaction } from '../utils/audit';
 
 const readCookie = (req: Request, name: string): string | undefined => {
   const header = req.headers.cookie;
@@ -68,12 +68,14 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
     if (session.refreshTokenHash !== presentedHash) {
       if (session.usedRefreshTokenHashes.includes(presentedHash)) {
         // A previously rotated token has been replayed: revoke this session immediately.
-        const replayRevocation = await Session.findOneAndUpdate(
-          { _id: session._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { new: true },
-        );
-        if (replayRevocation) await recordAuditEvent({
-          actorId: session.user, action: 'auth.session_refresh_replay_detected', entityType: 'Session', entityId: session._id,
-          metadata: { outcome: 'session_revoked' }, requestId: req.header('x-request-id'),
+        await withAuditTransaction(async (dbSession) => {
+          const replayRevocation = await Session.findOneAndUpdate(
+            { _id: session._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { new: true, session: dbSession },
+          );
+          if (replayRevocation) await enqueueAuditEvent({
+            actorId: session.user, action: 'auth.session_refresh_replay_detected', entityType: 'Session', entityId: session._id,
+            metadata: { outcome: 'session_revoked' }, requestId: req.header('x-request-id'),
+          }, dbSession);
         });
       }
       clearRefreshCookie(res);
@@ -84,14 +86,21 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
     const nextRefreshToken = randomBytes(48).toString('base64url');
     const nextHash = hashToken(nextRefreshToken);
     const now = new Date();
-    const rotated = await Session.findOneAndUpdate(
-      { _id: session._id, refreshTokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now }, absoluteExpiresAt: { $gt: now } },
-      {
-        $set: { refreshTokenHash: nextHash, lastUsedAt: now, expiresAt: new Date(Math.min(now.getTime() + SESSION_TTL_MS, session.absoluteExpiresAt.getTime())) },
-        $push: { usedRefreshTokenHashes: presentedHash },
-      },
-      { new: true },
-    );
+    const rotated = await withAuditTransaction(async (dbSession) => {
+      const updated = await Session.findOneAndUpdate(
+        { _id: session._id, refreshTokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now }, absoluteExpiresAt: { $gt: now } },
+        {
+          $set: { refreshTokenHash: nextHash, lastUsedAt: now, expiresAt: new Date(Math.min(now.getTime() + SESSION_TTL_MS, session.absoluteExpiresAt.getTime())) },
+          $push: { usedRefreshTokenHashes: presentedHash },
+        },
+        { new: true, session: dbSession },
+      );
+      if (updated) await enqueueAuditEvent({
+        actorId: session.user, action: 'auth.session_refreshed', entityType: 'Session', entityId: session._id,
+        metadata: { outcome: 'rotated' }, requestId: req.header('x-request-id'),
+      }, dbSession);
+      return updated;
+    });
 
     if (!rotated) {
       // A concurrent or replayed refresh lost the atomic rotation race; do not issue another credential.
@@ -100,7 +109,6 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    await recordAuditEvent({ actorId: session.user, action: 'auth.session_refreshed', entityType: 'Session', entityId: session._id, metadata: { outcome: 'rotated' }, requestId: req.header('x-request-id') });
     res.cookie(REFRESH_COOKIE_NAME, `${session.id}.${nextRefreshToken}`, refreshCookieOptions());
     res.json({
       token: generateToken(user._id.toString(), user.tokenVersion || 0, session.id),
@@ -120,12 +128,14 @@ export const logoutSession = async (req: Request, res: Response): Promise<void> 
   }
   const parsed = parseRefreshCookie(readCookie(req, REFRESH_COOKIE_NAME));
   if (parsed) {
-    const revoked = await Session.findOneAndUpdate(
-      { _id: parsed.sessionId, revokedAt: null }, { $set: { revokedAt: new Date() } }, { new: true },
-    );
-    if (revoked) await recordAuditEvent({
-      actorId: revoked.user, action: 'auth.session_logged_out', entityType: 'Session', entityId: revoked._id,
-      metadata: { outcome: 'revoked' }, requestId: req.header('x-request-id'),
+    await withAuditTransaction(async (dbSession) => {
+      const revoked = await Session.findOneAndUpdate(
+        { _id: parsed.sessionId, revokedAt: null }, { $set: { revokedAt: new Date() } }, { new: true, session: dbSession },
+      );
+      if (revoked) await enqueueAuditEvent({
+        actorId: revoked.user, action: 'auth.session_logged_out', entityType: 'Session', entityId: revoked._id,
+        metadata: { outcome: 'revoked' }, requestId: req.header('x-request-id'),
+      }, dbSession);
     });
   }
   clearRefreshCookie(res);
@@ -155,16 +165,22 @@ export const revokeSession = async (req: Request, res: Response): Promise<void> 
     res.status(400).json({ message: 'Invalid session identifier' });
     return;
   }
-  const revoked = await Session.findOneAndUpdate(
-    { _id: sessionId, user: authReq.user?._id, revokedAt: null },
-    { $set: { revokedAt: new Date() } },
-    { new: true },
-  );
+  const revoked = await withAuditTransaction(async (dbSession) => {
+    const updated = await Session.findOneAndUpdate(
+      { _id: sessionId, user: authReq.user?._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+      { new: true, session: dbSession },
+    );
+    if (updated) await enqueueAuditEvent({
+      actorId: authReq.user!._id, action: 'auth.session_revoked', entityType: 'Session', entityId: updated._id,
+      metadata: { outcome: 'revoked', current: sessionId === authReq.sessionId }, requestId: req.header('x-request-id'),
+    }, dbSession);
+    return updated;
+  });
   if (!revoked) {
     res.status(404).json({ message: 'Session not found' });
     return;
   }
-  await recordAuditEvent({ actorId: authReq.user!._id, action: 'auth.session_revoked', entityType: 'Session', entityId: revoked._id, metadata: { outcome: 'revoked', current: sessionId === authReq.sessionId }, requestId: req.header('x-request-id') });
   if (sessionId === authReq.sessionId) clearRefreshCookie(res);
   res.status(204).send();
 };
