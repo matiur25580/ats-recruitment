@@ -170,7 +170,7 @@ export const updateJobLifecycle = async (req: AuthRequest, res: Response): Promi
         archived: [409, 'Archived jobs cannot be reopened'],
         expired: [409, 'Update the expiry date before reopening this job'],
       } as const;
-      const [statusCode, message] = errors[result.error];
+      const [statusCode, message] = errors[result.error as keyof typeof errors];
       res.status(statusCode).json({ message });
       return;
     }
