@@ -2,6 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 export interface ISession extends Document {
   user: mongoose.Types.ObjectId;
+  tokenVersion: number;
   refreshTokenHash: string;
   usedRefreshTokenHashes: string[];
   userAgent?: string;
@@ -14,6 +15,7 @@ export interface ISession extends Document {
 
 const sessionSchema = new Schema<ISession>({
   user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  tokenVersion: { type: Number, required: true, default: 0 },
   refreshTokenHash: { type: String, required: true, select: false },
   usedRefreshTokenHashes: { type: [String], default: [], select: false },
   userAgent: { type: String, maxlength: 300 },
