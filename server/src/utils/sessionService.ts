@@ -30,6 +30,7 @@ export const issueSession = async (user: IUser, req: Request, res: Response) => 
   const absoluteExpiresAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
   const session = await Session.create({
     user: user._id,
+    tokenVersion: user.tokenVersion || 0,
     refreshTokenHash: hashToken(rawRefreshToken),
     userAgent: req.get('user-agent')?.slice(0, 300),
     ipAddressHash: hashToken(req.ip || req.socket.remoteAddress || 'unknown'),
