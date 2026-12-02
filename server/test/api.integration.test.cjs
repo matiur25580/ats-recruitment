@@ -522,13 +522,13 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
         }, session);
       });
       const retryEvent = await AuditOutbox.findOne({ action: 'test.outbox_retry' });
-      const originalCreate = AuditLog.create;
+      const originalSave = AuditLog.prototype.save;
       try {
-        AuditLog.create = async () => { throw Object.assign(new Error('temporary write failure'), { code: 91 }); };
+        AuditLog.prototype.save = async function () { throw Object.assign(new Error('temporary write failure'), { code: 91 }); };
         const failedDispatch = await dispatchAuditOutboxBatch(100);
         assert.ok(failedDispatch.retried >= 1);
       } finally {
-        AuditLog.create = originalCreate;
+        AuditLog.prototype.save = originalSave;
       }
       const retryState = await AuditOutbox.findById(retryEvent._id);
       assert.equal(retryState.status, 'pending');
