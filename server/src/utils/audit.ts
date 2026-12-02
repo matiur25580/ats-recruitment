@@ -104,7 +104,7 @@ export const dispatchAuditOutboxBatch = async (limit = 25): Promise<AuditDispatc
     if (!event) break;
 
     try {
-      await AuditLog.create([{
+      await new AuditLog({
         eventId: event.eventId,
         actor: event.actor,
         action: event.action,
@@ -113,7 +113,7 @@ export const dispatchAuditOutboxBatch = async (limit = 25): Promise<AuditDispatc
         metadata: event.metadata,
         ...(event.requestId ? { requestId: event.requestId } : {}),
         createdAt: event.createdAt,
-      }], { writeConcern: { w: 'majority', wtimeout: 5_000 } });
+      }).save({ w: 'majority', wtimeout: 5_000 });
       await AuditOutbox.updateOne(
         { _id: event._id, status: 'processing', lockedBy: workerId },
         { $set: { status: 'delivered', deliveredAt: new Date() }, $unset: { lockedAt: 1, lockedBy: 1, lastErrorCode: 1 } },
