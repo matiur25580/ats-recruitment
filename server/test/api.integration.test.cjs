@@ -494,8 +494,29 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       const auditResponse = await request('/api/admin/audit-logs?page=1&limit=5', { headers: bearer(login.body.token) });
       assert.equal(auditResponse.response.status, 200);
       assert.ok(auditResponse.body.pagination.total >= 3);
-      assert.ok(auditResponse.body.items.some((entry) => entry.action === 'application.status_changed'));
       assert.equal(Object.hasOwn(auditResponse.body.items[0] || {}, 'requestBody'), false);
+
+      for (const action of [
+        'application.status_changed',
+        'auth.session_created',
+        'auth.session_refreshed',
+        'auth.session_refresh_replay_detected',
+        'auth.session_revoked',
+        'auth.password_reset',
+      ]) {
+        const events = await request(`/api/admin/audit-logs?action=${action}&limit=100`, { headers: bearer(login.body.token) });
+        assert.equal(events.response.status, 200);
+        assert.ok(events.body.items.some((entry) => entry.action === action), `expected audit event ${action}`);
+      }
+
+      const appendOnlyEvent = await AuditLog.findOne({ action: 'application.status_changed' }).sort({ createdAt: -1 });
+      assert.ok(appendOnlyEvent);
+      await assert.rejects(
+        AuditLog.updateOne({ _id: appendOnlyEvent._id }, { $set: { action: 'tampered' } }),
+        /append-only/,
+      );
+      const unchangedEvent = await AuditLog.findById(appendOnlyEvent._id);
+      assert.equal(unchangedEvent.action, 'application.status_changed');
     });
   } finally {
     await mongoose.connection.dropDatabase();

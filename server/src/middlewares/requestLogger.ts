@@ -8,6 +8,8 @@ import { Request, Response, NextFunction } from 'express';
 export const requestLogger = (req: Request, res: Response, next: NextFunction): void => {
   const requestId = randomUUID();
   const startedAt = process.hrtime.bigint();
+  // Replace any client-supplied value so audit correlation always uses a server-generated ID.
+  req.headers['x-request-id'] = requestId;
   res.setHeader('X-Request-Id', requestId);
 
   res.on('finish', () => {
