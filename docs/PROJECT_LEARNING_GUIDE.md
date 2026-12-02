@@ -11,7 +11,7 @@ This is an Applicant Tracking System (ATS). Candidates can create an account, ma
 ```text
 React + TypeScript (client)
         |
-        | Axios HTTP requests + JWT Bearer token
+        | Axios + in-memory access JWT / HttpOnly refresh cookie
         v
 Express + TypeScript (server)
         |
