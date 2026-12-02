@@ -8,6 +8,10 @@ Each event stores the actor, action, entity type and identifier, bounded metadat
 
 Metadata is recursively bounded and sanitized. Keys associated with passwords, tokens, secrets, cookies, authorization headers, resumes, uploaded files/documents, request bodies, email, phone, addresses, and IP addresses are excluded. Values, nesting, arrays, and total serialized size are capped. Do not add raw candidate content, credentials, reset links, signed URLs, or uploaded document contents to audit metadata.
 
+## Operational request and error logging
+
+HTTP request logs use a server-generated request ID and Express route templates; raw URLs, query strings, and dynamic path parameter values are excluded. Controller/provider failures use the shared safe logger and record only bounded event/operation identifiers, safe error class/code, and available request correlation context. Error messages, stack traces, request bodies, prompts, resume content, tokens, cookies, and provider secrets are not serialized. See [the operational logging review](OPERATIONAL_LOGGING_REVIEW.md) for the field contract, regression tests, and deployment limitations.
+
 ## Transactional outbox architecture
 
 - Each audited business mutation runs inside \`withAuditTransaction\`.
