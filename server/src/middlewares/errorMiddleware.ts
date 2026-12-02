@@ -3,6 +3,7 @@
  * Interview tip: explain why production responses omit stack traces while logs retain diagnostic context.
  */
 import { Request, Response, NextFunction } from 'express';
+import { logSafeError } from '../utils/safeLogger';
 
 export class AppError extends Error {
   constructor(message: string, public readonly statusCode: number) {
@@ -42,16 +43,12 @@ export const errorHandler = (
   }
 
   const requestId = res.getHeader('X-Request-Id');
-  const diagnostic = error instanceof Error ? error.stack || error.message : String(error);
   if (statusCode >= 500) {
-    console.error(JSON.stringify({
-      level: 'error',
-      event: 'request_failed',
+    logSafeError('request_failed', error, {
       requestId,
       method: req.method,
       path: req.path,
-      error: diagnostic,
-    }));
+    });
   }
 
   if (res.headersSent) {

@@ -4,6 +4,7 @@
  */
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import dotenv from 'dotenv';
+import { logSafeError } from './safeLogger';
 const { PDFParse } = require('pdf-parse');
 
 dotenv.config();
@@ -73,7 +74,8 @@ export const analyzeResumeWithAI = async (
 
     return { matchScore: analysis.matchScore, aiSummary: analysis.aiSummary.trim() };
   } catch (error: unknown) {
-    console.error('AI resume analysis failed', error);
+    // Provider/parser errors can contain prompts, document excerpts, request metadata, or credentials.
+    logSafeError('ai_resume_analysis_failed', error, { operation: 'resume_analysis' });
     return null;
   }
 };
