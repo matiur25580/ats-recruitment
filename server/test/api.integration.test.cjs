@@ -395,7 +395,7 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       const sessionId = listed.body[0].id;
 
       const rotated = await request('/api/auth/refresh', { method: 'POST', headers: { Cookie: originalCookie } });
-      assert.equal(rotated.response.status, 200);
+      assert.equal(rotated.response.status, 200, JSON.stringify(rotated.body));
       assert.notEqual(rotated.body.token, originalToken);
       const rotatedCookie = rotated.response.headers.get('set-cookie')?.split(';')[0];
       assert.ok(rotatedCookie);
