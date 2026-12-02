@@ -5,10 +5,12 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import User, { IUser } from '../models/User';
+import Session from '../models/Session';
 
 export interface AuthRequest extends Request {
   /** Populated by protect before authenticated route handlers execute. */
   user?: IUser;
+  sessionId?: string;
 }
 
 // Authentication gate: verify identity before protected controllers are allowed to run.
@@ -28,7 +30,7 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
   }
 
   try {
-    const decoded = jwt.verify(match[1], secret);
+    const decoded = jwt.verify(match[1], secret, { issuer: 'hireflow-api', audience: 'hireflow-client' });
     if (typeof decoded === 'string' || typeof (decoded as JwtPayload).id !== 'string') {
       res.status(401).json({ message: 'Not authorized, invalid token' });
       return;
@@ -45,7 +47,19 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
       return;
     }
 
+    const sessionId = (decoded as JwtPayload).sid;
+    if (typeof sessionId !== 'string') {
+      res.status(401).json({ message: 'Not authorized, session required' });
+      return;
+    }
+    const activeSession = await Session.exists({ _id: sessionId, user: user._id, revokedAt: null, expiresAt: { $gt: new Date() } });
+    if (!activeSession) {
+      res.status(401).json({ message: 'Session expired or revoked. Please sign in again.' });
+      return;
+    }
+
     (req as AuthRequest).user = user;
+    (req as AuthRequest).sessionId = sessionId;
     next();
   } catch {
     // Avoid logging token verification errors or token contents.
