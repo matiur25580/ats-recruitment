@@ -73,3 +73,31 @@ Ensure the production MongoDB deployment is transaction-capable before deploying
 - No TTL index is configured. Retention and deletion must follow an explicit legal, privacy, and operational policy.
 - Back up both \`AuditLog\` and \`AuditOutbox\` with the application database and verify restore procedures.
 - This design makes business-write + audit-intent atomic and final audit projection idempotent; it is not a tamper-proof ledger or a regulatory compliance certification.
+
+## Admin operations dashboard and alert signals
+
+The administrator dashboard includes an audit pipeline panel backed by `GET /api/admin/audit-operations`. The endpoint is protected by the same bearer-session authentication and administrator role check as the other platform administration endpoints. It returns aggregate counts for pending, processing, delivered, and dead-letter events; the age of the oldest pending event and oldest active processing lease; the latest successful delivery time; and at most five recent dead-letter diagnostics.
+
+The response deliberately excludes event IDs, actors, entity IDs, metadata, request IDs, and payload contents. Recent failure diagnostics are limited to action, attempt count, bounded error code, and creation time. The dashboard refreshes every 30 seconds and supports manual refresh. It is an operational snapshot, not a real-time streaming feed.
+
+Alert evaluation currently uses these application defaults:
+
+| Signal | Severity | Trigger |
+| --- | --- | --- |
+| Dead-letter events | Critical | One or more events have exhausted retries |
+| Pending backlog | Warning | 100 or more pending events |
+| Pending age | Warning | Oldest pending event is at least 5 minutes old |
+| Processing lease age | Warning | Oldest processing lease is at least 60 seconds old |
+
+These thresholds are intentionally conservative starting points and should be tuned against observed traffic. The worker also emits structured server logs for dispatch failures and dead-letter transitions. Route those logs to the deployment's log aggregation/alerting service and alert on `audit_outbox_dispatch_failed` and `audit_outbox_dead_lettered`. The dashboard endpoint does not send email, SMS, PagerDuty, or webhook notifications; an external notification destination must be configured separately by the operator.
+
+### Operational response
+
+1. Check database connectivity, replica-set health, application logs, and worker availability.
+2. Inspect queue counts and oldest-event ages in the admin dashboard.
+3. For dead-letter events, correlate the action, error code, and timestamp with structured logs. Do not expose or copy audit payloads into tickets or chat.
+4. Fix the underlying database/index/availability issue before requeueing a dead-letter event.
+5. Requeue only a specifically verified event using the documented database operation above. Confirm that it returns to pending and is subsequently delivered; do not bulk-reset all dead letters as a routine recovery action.
+6. Record the incident and review whether thresholds or capacity need adjustment.
+
+The dashboard is read-only. It does not retry, requeue, delete, or mutate outbox events.
