@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Laptop, LogOut, RefreshCw, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { ArrowLeft, Laptop, LogOut, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { setAccessToken } from '../services/api';
 
