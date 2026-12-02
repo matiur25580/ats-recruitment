@@ -10,7 +10,7 @@ import { AuthRequest } from '../middlewares/authMiddleware';
 import cloudinary from '../config/cloudinary';
 import { analyzeResumeWithAI } from '../utils/aiService';
 import { sendEmail } from '../utils/mailer'; // ইমেইল ফাংশন ইম্পোর্ট
-import { isValidPdfBuffer } from '../utils/validation';
+import { inspectPdfBuffer } from '../utils/pdfSecurity';
 import { enqueueAuditEvent, withAuditTransaction } from '../utils/audit';
 
 const uploadToCloudinary = (fileBuffer: Buffer): Promise<{ public_id: string }> => {
@@ -37,8 +37,13 @@ export const applyForJob = async (req: AuthRequest, res: Response): Promise<void
       res.status(400).json({ message: 'Cover letter must be 5000 characters or fewer' });
       return;
     }
-    if (!req.file || req.file.mimetype !== 'application/pdf' || !isValidPdfBuffer(req.file.buffer)) {
+    if (!req.file || req.file.mimetype !== 'application/pdf') {
       res.status(400).json({ message: 'Please upload a valid PDF resume' });
+      return;
+    }
+    const pdfInspection = await inspectPdfBuffer(req.file.buffer);
+    if (!pdfInspection.valid) {
+      res.status(400).json({ message: 'Resume must be a readable PDF with no more than 50 pages and 50000 extracted characters' });
       return;
     }
 

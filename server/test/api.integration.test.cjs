@@ -53,6 +53,29 @@ const request = async (path, options = {}) => {
 
 const bearer = (token) => ({ Authorization: `Bearer ${token}` });
 
+const createPdfBuffer = (content = 'HireFlow test resume') => {
+  const escaped = content.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const stream = `BT /F1 12 Tf 72 720 Td (${escaped}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(pdf));
+    pdf += `${index + 1} 0 obj\n${objects[index]}\nendobj\n`;
+  }
+  const xrefOffset = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, 'binary');
+};
+
 test('MongoDB-backed API integration: auth, roles, job ownership, applications and private data', async (t) => {
   assert.ok(process.env.MONGO_URI, 'MONGO_URI must point to an isolated test database');
   await mongoose.connect(process.env.MONGO_URI);
@@ -229,7 +252,7 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(publicJobs.body.items.some((item) => item._id === job._id), false);
 
       const closedApplyForm = new FormData();
-      closedApplyForm.append('resume', new Blob([Buffer.from('%PDF-1.7 test')], { type: 'application/pdf' }), 'resume.pdf');
+      closedApplyForm.append('resume', new Blob([createPdfBuffer('closed job test resume')], { type: 'application/pdf' }), 'resume.pdf');
       const closedApply = await request(`/api/applications/${job._id}`, {
         method: 'POST', headers: bearer(candidateToken), body: closedApplyForm,
       });
@@ -243,7 +266,7 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(reopened.response.status, 200);
 
       const applicationForm = new FormData();
-      applicationForm.append('resume', new Blob([Buffer.from('%PDF-1.7 test resume')], { type: 'application/pdf' }), 'resume.pdf');
+      applicationForm.append('resume', new Blob([createPdfBuffer('integration application resume')], { type: 'application/pdf' }), 'resume.pdf');
       applicationForm.append('coverLetter', 'Integration test cover letter');
       const submitted = await request(`/api/applications/${job._id}`, {
         method: 'POST', headers: bearer(candidateToken), body: applicationForm,
@@ -337,8 +360,25 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
     });
 
     await t.test('candidate profile resume upload, private download and deletion use private storage', async () => {
+      const uploadCountBeforeInvalidPdf = cloudinaryUploadCount;
+      const malformedForm = new FormData();
+      malformedForm.append('resume', new Blob([Buffer.from('%PDF-1.7 malformed without EOF')], { type: 'application/pdf' }), 'malformed.pdf');
+      const malformed = await request('/api/profile/resume', {
+        method: 'POST', headers: bearer(candidateToken), body: malformedForm,
+      });
+      assert.equal(malformed.response.status, 400);
+      assert.equal(cloudinaryUploadCount, uploadCountBeforeInvalidPdf, 'malformed PDFs must be rejected before remote storage');
+
+      const oversizedForm = new FormData();
+      oversizedForm.append('resume', new Blob([Buffer.alloc(5 * 1024 * 1024 + 1, 0x41)], { type: 'application/pdf' }), 'oversized.pdf');
+      const oversized = await request('/api/profile/resume', {
+        method: 'POST', headers: bearer(candidateToken), body: oversizedForm,
+      });
+      assert.equal(oversized.response.status, 413);
+      assert.equal(cloudinaryUploadCount, uploadCountBeforeInvalidPdf, 'oversized files must be rejected before remote storage');
+
       const profileForm = new FormData();
-      profileForm.append('resume', new Blob([Buffer.from('%PDF-1.7 profile resume')], { type: 'application/pdf' }), 'profile-resume.pdf');
+      profileForm.append('resume', new Blob([createPdfBuffer('profile resume content')], { type: 'application/pdf' }), 'profile-resume.pdf');
       const uploaded = await request('/api/profile/resume', {
         method: 'POST', headers: bearer(candidateToken), body: profileForm,
       });
@@ -362,7 +402,7 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
     await t.test('application submissions are throttled per client and candidate account', async () => {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const form = new FormData();
-        form.append('resume', new Blob([Buffer.from('%PDF-1.7 duplicate attempt')], { type: 'application/pdf' }), 'resume.pdf');
+        form.append('resume', new Blob([createPdfBuffer('duplicate application attempt')], { type: 'application/pdf' }), 'resume.pdf');
         const duplicate = await request(`/api/applications/${job._id}`, {
           method: 'POST', headers: bearer(candidateToken), body: form,
         });
@@ -371,7 +411,7 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       }
 
       const blockedForm = new FormData();
-      blockedForm.append('resume', new Blob([Buffer.from('%PDF-1.7 throttled attempt')], { type: 'application/pdf' }), 'resume.pdf');
+      blockedForm.append('resume', new Blob([createPdfBuffer('throttled application attempt')], { type: 'application/pdf' }), 'resume.pdf');
       const blocked = await request(`/api/applications/${job._id}`, {
         method: 'POST', headers: bearer(candidateToken), body: blockedForm,
       });
