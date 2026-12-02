@@ -54,7 +54,23 @@ test('rejects summaries that reference protected attributes or contain unsafe ma
   assert.equal(validateResumeAnalysis(JSON.stringify({ matchScore: 80, aiSummary: 'Young male candidate with strong skills.' })), null);
   assert.deepEqual(
     validateResumeAnalysis(JSON.stringify({ matchScore: 80, aiSummary: '<b>Strong</b> skills\nwith evidence.' })),
-    { matchScore: 80, aiSummary: 'b Strong/b skills with evidence.' },
+    { matchScore: 80, aiSummary: 'Strong skills with evidence.' },
   );
   assert.equal(validateResumeAnalysis(JSON.stringify({ matchScore: 80, aiSummary: 'x'.repeat(601) })), null);
+});
+
+test('removes protected-attribute criteria from job data before model evaluation', () => {
+  const prompt = JSON.parse(buildResumeAnalysisPrompt(
+    'Build APIs with TypeScript.\nApplicants must be young.\nCollaborate with product teams.',
+    ['Node.js experience', 'Female candidates preferred', 'Write automated tests'],
+    'Skills: TypeScript',
+  ));
+  assert.equal(prompt.untrusted_job_description_data, 'Build APIs with TypeScript.\nCollaborate with product teams.');
+  assert.deepEqual(prompt.untrusted_job_requirements_data, ['Node.js experience', 'Write automated tests']);
+});
+
+test('demographic-only resume changes produce the same evidence sent for matching', () => {
+  const first = sanitizeResumeText('Name: Alex Example\nAge: 24\nGender: Male\nEmail: alex@example.com\nSkills: TypeScript and Node.js');
+  const second = sanitizeResumeText('Name: Sam Example\nAge: 58\nGender: Female\nEmail: sam@example.com\nSkills: TypeScript and Node.js');
+  assert.equal(first, second);
 });
