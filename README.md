@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/matiur25580/ats-recruitment/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/matiur25580/ats-recruitment/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22-43853d?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![MongoDB](https://img.shields.io/badge/Database-MongoDB-47a248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 
@@ -24,6 +24,62 @@ Candidates can build a professional profile, manage a private PDF resume, explor
 The platform also includes **AI-assisted resume-to-job analysis** using Google Gemini. Its output is an advisory matching signal—not a hiring decision or a substitute for human review.
 
 > **Project status:** HireFlow is an actively developed portfolio project. Core candidate and recruiter workflows, API integration tests, and browser checks are implemented. External services such as Cloudinary, Gemini, and SMTP require valid configuration and separate production verification. This demo is not a production hiring service; use test data only.
+
+## Illustrative dashboard gallery
+
+> **Visual disclaimer:** The 12 screens below are purpose-built SVG product illustrations for portfolio presentation. They are not captured from a running deployment, do not represent live product telemetry, and use fictional names and synthetic values. The gallery communicates intended workflows and information architecture—not verified UI behavior.
+
+The gallery is deliberately presented in a **single vertical column** so each concept can be viewed at a comfortable width. Candidate-facing screens appear first, followed by recruiter operations.
+
+**01 · Candidate overview —** A consolidated home view for application activity, profile progress and recommended next steps.
+
+<p align="center"><img src="docs/images/dashboard-01.svg" alt="Illustrative HireFlow candidate overview dashboard" width="100%" /></p>
+
+**02 · Explore opportunities —** A focused job discovery workspace with keyword and location filters and a concise role list.
+
+<p align="center"><img src="docs/images/dashboard-02.svg" alt="Illustrative HireFlow job discovery screen" width="100%" /></p>
+
+**03 · My applications —** A candidate-side tracker showing application stages and recent status changes in one place.
+
+<p align="center"><img src="docs/images/dashboard-03.svg" alt="Illustrative HireFlow application tracking screen" width="100%" /></p>
+
+**04 · Candidate profile and resume —** A structured profile concept for professional summary, skills and private resume management.
+
+<p align="center"><img src="docs/images/dashboard-04.svg" alt="Illustrative HireFlow candidate profile and resume screen" width="100%" /></p>
+
+**05 · AI resume insights —** An advisory role-alignment concept that emphasizes job-relevant evidence and explicit human review rather than automated hiring decisions.
+
+<p align="center"><img src="docs/images/dashboard-05.svg" alt="Illustrative HireFlow AI resume insights screen" width="100%" /></p>
+
+**06 · Account security and sessions —** A session-management concept for reviewing active devices and understanding revocation controls.
+
+<p align="center"><img src="docs/images/dashboard-06.svg" alt="Illustrative HireFlow account security and sessions screen" width="100%" /></p>
+
+**07 · Recruiter overview —** A hiring operations snapshot covering open roles, active applicants, interviews and funnel progression.
+
+<p align="center"><img src="docs/images/dashboard-07.svg" alt="Illustrative HireFlow recruiter overview dashboard" width="100%" /></p>
+
+**08 · Job management —** A vacancy workspace concept for organizing published, draft and paused roles.
+
+<p align="center"><img src="docs/images/dashboard-08.svg" alt="Illustrative HireFlow job management screen" width="100%" /></p>
+
+**09 · Applicant pipeline —** A recruiter queue concept for finding candidates and reviewing their current application stage.
+
+<p align="center"><img src="docs/images/dashboard-09.svg" alt="Illustrative HireFlow applicant pipeline screen" width="100%" /></p>
+
+**10 · Candidate review —** A role-scoped review workspace pairing candidate evidence with private resume access boundaries.
+
+<p align="center"><img src="docs/images/dashboard-10.svg" alt="Illustrative HireFlow candidate review screen" width="100%" /></p>
+
+**11 · Application review —** A status timeline and reviewer-notes concept designed to support consistent, job-related decisions.
+
+<p align="center"><img src="docs/images/dashboard-11.svg" alt="Illustrative HireFlow application review screen" width="100%" /></p>
+
+**12 · Recruitment analytics —** An operational reporting concept for pipeline volume and stage distribution; metrics shown are illustrative only.
+
+<p align="center"><img src="docs/images/dashboard-12.svg" alt="Illustrative HireFlow recruitment analytics dashboard" width="100%" /></p>
+
+---
 
 ## Features
 
@@ -49,6 +105,10 @@ The platform also includes **AI-assisted resume-to-job analysis** using Google G
 - Compare resume content with job descriptions and requirements using Gemini.
 - Return a validated match score and concise summary.
 - Handle unavailable AI configuration or analysis gracefully.
+- Apply bounded request timeouts, a small retry budget for transient provider failures, and a per-process concurrency ceiling.
+- Emit privacy-conscious provider outcome and latency metrics without logging prompts, resume text, candidate identifiers, model output or credentials.
+- Validate structured AI output and apply input/output safeguards; the result remains advisory and does not establish statistical fairness.
+- See [AI matching safety](docs/AI_MATCHING_SAFETY.md) and [provider reliability](docs/AI_PROVIDER_RELIABILITY.md) for design details and limitations.
 
 **Responsible use:** AI scores can be incomplete or biased. Recruiters should assess candidates using job-relevant evidence and human review, and must not use an AI score as the sole hiring criterion.
 
@@ -104,6 +164,11 @@ React + TypeScript (Vite)
 │       ├── routes/         # REST API routes
 │       └── utils/          # AI, JWT, and email helpers
 ├── docs/
+│   ├── images/             # 12 illustrative SVG dashboard concepts
+│   ├── AI_PROVIDER_RELIABILITY.md
+│   ├── AI_MATCHING_SAFETY.md
+│   ├── RESUME_UPLOAD_SECURITY.md
+│   ├── OPERATIONAL_LOGGING_REVIEW.md
 │   └── PROJECT_LEARNING_GUIDE.md
 └── .github/workflows/
     └── ci.yml
@@ -247,7 +312,8 @@ Authorization: Bearer <your-jwt>
 - Role middleware restricts candidate and recruiter actions.
 - Recruiter access to applications and resumes is scoped to jobs owned by that recruiter.
 - Resume PDFs are stored as private Cloudinary resources. The API checks ownership before issuing short-lived download links.
-- Upload endpoints enforce file-size limits and verify PDF content signatures.
+- Resume uploads are bounded by file-size, part-count and field-size limits; PDF structure/signature checks and a ClamAV `clamd` scan run before the file is persisted or sent for AI analysis. Production scanning fails closed when the scanner is unavailable or misconfigured. Configure `RESUME_MALWARE_SCAN_HOST`, `RESUME_MALWARE_SCAN_PORT` (default 3310), and `RESUME_MALWARE_SCAN_TIMEOUT_MS` (default 5000 ms; bounded by the application). See [resume upload security](docs/RESUME_UPLOAD_SECURITY.md).
+- Operational logs use allow-listed diagnostic fields and server-generated request correlation IDs; raw request bodies, resume text, tokens, untrusted error messages and dynamic URL parameters are excluded from the documented logging contract. See [operational logging review](docs/OPERATIONAL_LOGGING_REVIEW.md).
 - Shared MongoDB-backed rate limits apply per client IP and authenticated account to job browsing, application submissions (including the AI analysis path), resume uploads/download links, status-change notifications, and password-reset emails. Counters fail closed if the shared store is unavailable.
 - Configure `CORS_ORIGIN` for the exact production frontend origin(s); store secrets in environment variables or deployment secret stores.
 
@@ -316,13 +382,16 @@ A successful SMTP handoff does not prove inbox placement. Check the destination 
 
 Before treating a deployment as production-ready:
 
-1. Run the integration smoke workflow with real Cloudinary, SMTP, and Gemini credentials; inspect the received email and provider logs.
-2. Verify HTTPS, exact CORS origins, frontend API URL, secret configuration, and database connectivity.
-3. Load-test production-like infrastructure and validate MongoDB backup and restore.
-4. Define monitoring, incident response, privacy retention, and applicable compliance policies.
-5. Consider email verification, account lifecycle controls, and optional MFA.
+1. Provision and verify the ClamAV scanning service and its network access from the API service.
+2. Run the integration smoke workflow with real Cloudinary, SMTP, and Gemini credentials; inspect the received email and provider logs.
+3. Verify HTTPS, exact CORS origins, frontend API URL, secret configuration, and database connectivity.
+4. Load-test production-like infrastructure and validate MongoDB backup and restore.
+5. Define monitoring, incident response, privacy retention, and applicable compliance policies.
+6. Consider email verification, account lifecycle controls, and optional MFA.
 
 A passing CI run demonstrates that the checked-in code builds and the automated tests pass. A successful smoke run verifies only the external requests it exercises; neither is a certification of legal or compliance readiness.
+
+**Known operational boundaries:** Gemini concurrency limits and in-memory provider metrics are process-local, not distributed across multiple backend instances. CI tests provider behavior with controlled test doubles rather than live Gemini credentials. Malware scanning requires an independently provisioned ClamAV service in the deployment environment. Statistical fairness, legal compliance and production suitability require separate evaluation; this repository does not claim certification.
 
 ## Contribution workflow
 
