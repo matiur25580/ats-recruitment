@@ -11,6 +11,8 @@ export interface ISession extends Document {
   expiresAt: Date;
   absoluteExpiresAt: Date;
   revokedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 const sessionSchema = new Schema<ISession>({
