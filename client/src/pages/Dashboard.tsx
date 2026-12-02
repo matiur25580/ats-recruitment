@@ -65,7 +65,7 @@ const Dashboard = () => {
       setUser(parsed);
       void loadDashboard(parsed);
     } catch {
-      localStorage.removeItem('user'); localStorage.removeItem('token'); navigate('/login');
+      localStorage.removeItem('user'); navigate('/login');
     }
   }, [navigate]);
 
