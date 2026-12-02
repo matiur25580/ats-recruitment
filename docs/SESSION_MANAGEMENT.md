@@ -22,7 +22,7 @@ Session records retain a bounded absolute lifetime to limit replay-history growt
 
 The refresh cookie is HttpOnly, scoped to `/api/auth`, and uses Secure + SameSite=None in production so a separately hosted frontend can call the API with credentials. Local development uses SameSite=Lax without Secure. Credentialed CORS is restricted to configured `CORS_ORIGIN` values. Refresh and logout endpoints reject an explicit Origin that is not in that allowlist.
 
-Deployments must use HTTPS and configure the exact frontend origin. Do not use wildcard CORS with credentials. Review proxy and cookie behavior in the actual hosting topology before production use.
+Deployments must use HTTPS and configure the exact frontend origin. Do not use wildcard CORS with credentials. Prefer frontend and API custom domains under the same registrable site (for example, app.example.com and api.example.com), or proxy API traffic through the frontend site; browsers may restrict cross-site cookies even with SameSite=None. Review proxy and cookie behavior in the actual hosting topology before production use.
 
 ## Lifecycle endpoints
 
