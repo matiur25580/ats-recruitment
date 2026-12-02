@@ -1,0 +1,154 @@
+import { Request, Response } from 'express';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import User from '../models/User';
+import Session from '../models/Session';
+import generateToken from '../utils/generateToken';
+import {
+  clearRefreshCookie, hashToken, parseRefreshCookie, REFRESH_COOKIE_NAME,
+  refreshCookieOptions, SESSION_TTL_MS,
+} from '../utils/sessionService';
+import { AuthRequest } from '../middlewares/authMiddleware';
+
+const readCookie = (req: Request, name: string): string | undefined => {
+  const header = req.headers.cookie;
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    if (part.slice(0, separator).trim() === name) {
+      try { return decodeURIComponent(part.slice(separator + 1).trim()); } catch { return undefined; }
+    }
+  }
+  return undefined;
+};
+
+const allowedOrigins = (): string[] => (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  .split(',').map((origin) => origin.trim()).filter(Boolean);
+
+const hasTrustedOrigin = (req: Request): boolean => {
+  const origin = req.get('origin');
+  return !origin || allowedOrigins().includes(origin);
+};
+
+const publicUser = (user: InstanceType<typeof User>) => ({
+  _id: user._id, name: user.name, email: user.email, role: user.role,
+});
+
+export const refreshSession = async (req: Request, res: Response): Promise<void> => {
+  if (!hasTrustedOrigin(req)) {
+    res.status(403).json({ message: 'Untrusted request origin' });
+    return;
+  }
+  const parsed = parseRefreshCookie(readCookie(req, REFRESH_COOKIE_NAME));
+  if (!parsed) {
+    clearRefreshCookie(res);
+    res.status(401).json({ message: 'Session expired. Please sign in again.' });
+    return;
+  }
+
+  try {
+    const session = await Session.findById(parsed.sessionId)
+      .select('+refreshTokenHash +usedRefreshTokenHashes');
+    if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+      clearRefreshCookie(res);
+      res.status(401).json({ message: 'Session expired. Please sign in again.' });
+      return;
+    }
+
+    const presentedHash = hashToken(parsed.token);
+    if (session.refreshTokenHash !== presentedHash) {
+      if (session.usedRefreshTokenHashes.includes(presentedHash)) {
+        // A previously rotated token has been replayed: revoke this session immediately.
+        await Session.updateOne({ _id: session._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      }
+      clearRefreshCookie(res);
+      res.status(401).json({ message: 'Session expired. Please sign in again.' });
+      return;
+    }
+
+    const nextRefreshToken = randomBytes(48).toString('base64url');
+    const nextHash = hashToken(nextRefreshToken);
+    const now = new Date();
+    const rotated = await Session.findOneAndUpdate(
+      { _id: session._id, refreshTokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now } },
+      {
+        $set: { refreshTokenHash: nextHash, lastUsedAt: now },
+        $push: { usedRefreshTokenHashes: { $each: [presentedHash], $slice: -5 } },
+      },
+      { new: true },
+    );
+
+    if (!rotated) {
+      // A concurrent or replayed refresh lost the atomic rotation race; do not issue another credential.
+      clearRefreshCookie(res);
+      res.status(401).json({ message: 'Session expired. Please sign in again.' });
+      return;
+    }
+
+    const user = await User.findById(session.user).select('-password');
+    if (!user) {
+      await Session.updateOne({ _id: session._id }, { $set: { revokedAt: now } });
+      clearRefreshCookie(res);
+      res.status(401).json({ message: 'Session expired. Please sign in again.' });
+      return;
+    }
+
+    res.cookie(REFRESH_COOKIE_NAME, `${session.id}.${nextRefreshToken}`, refreshCookieOptions());
+    res.json({
+      token: generateToken(user._id.toString(), user.tokenVersion || 0, session.id),
+      user: publicUser(user),
+      expiresAt: session.expiresAt,
+    });
+  } catch (error: unknown) {
+    console.error('Session refresh failed', error instanceof Error ? error.message : 'Unknown error');
+    res.status(503).json({ message: 'Unable to refresh your session right now.' });
+  }
+};
+
+export const logoutSession = async (req: Request, res: Response): Promise<void> => {
+  if (!hasTrustedOrigin(req)) {
+    res.status(403).json({ message: 'Untrusted request origin' });
+    return;
+  }
+  const parsed = parseRefreshCookie(readCookie(req, REFRESH_COOKIE_NAME));
+  if (parsed) {
+    await Session.updateOne({ _id: parsed.sessionId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  }
+  clearRefreshCookie(res);
+  res.status(204).send();
+};
+
+export const listSessions = async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const sessions = await Session.find({ user: authReq.user?._id, revokedAt: null, expiresAt: { $gt: new Date() } })
+    .sort({ lastUsedAt: -1 })
+    .select('_id userAgent lastUsedAt createdAt expiresAt');
+  res.json(sessions.map((session) => ({
+    id: session.id,
+    userAgent: session.userAgent || 'Unknown device',
+    lastUsedAt: session.lastUsedAt,
+    createdAt: session.createdAt,
+    expiresAt: session.expiresAt,
+    current: session.id === authReq.sessionId,
+  })));
+};
+
+export const revokeSession = async (req: Request, res: Response): Promise<void> => {
+  const authReq = req as AuthRequest;
+  const sessionId = req.params.sessionId;
+  if (!/^[a-f\d]{24}$/i.test(sessionId)) {
+    res.status(400).json({ message: 'Invalid session identifier' });
+    return;
+  }
+  const revoked = await Session.findOneAndUpdate(
+    { _id: sessionId, user: authReq.user?._id, revokedAt: null },
+    { $set: { revokedAt: new Date() } },
+    { new: true },
+  );
+  if (!revoked) {
+    res.status(404).json({ message: 'Session not found' });
+    return;
+  }
+  if (sessionId === authReq.sessionId) clearRefreshCookie(res);
+  res.status(204).send();
+};
