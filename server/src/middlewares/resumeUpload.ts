@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
+import { MalwareScannerUnavailableError, scanResumeBuffer } from '../utils/malwareScanner';
 
 const MAX_CONCURRENT_RESUME_UPLOADS = 4;
 let activeResumeUploads = 0;
@@ -29,9 +30,8 @@ const releaseSlot = (res: Response): (() => void) => {
 };
 
 /**
- * Bounds in-memory multipart work per Node process. The shared account/IP
- * rate limit still applies across instances; this guard protects each instance
- * from bursts that would otherwise buffer many 5 MiB files simultaneously.
+ * Bounds in-memory multipart work per Node process and scans every accepted
+ * resume before controller code can persist, store, or analyze the file.
  */
 export const resumeUpload = (req: Request, res: Response, next: NextFunction): void => {
   if (activeResumeUploads >= MAX_CONCURRENT_RESUME_UPLOADS) {
@@ -55,6 +55,25 @@ export const resumeUpload = (req: Request, res: Response, next: NextFunction): v
       res.status(400).json({ message: 'Unable to process resume upload' });
       return;
     }
-    next();
+
+    if (!req.file) {
+      next();
+      return;
+    }
+
+    void scanResumeBuffer(req.file.buffer).then((result) => {
+      if (result.status === 'infected') {
+        res.status(422).json({ message: 'Resume was rejected by malware scanning' });
+        return;
+      }
+      next();
+    }).catch((scanError: unknown) => {
+      const unavailable = scanError instanceof MalwareScannerUnavailableError;
+      res.status(503).json({
+        message: unavailable
+          ? 'Resume security scanning is temporarily unavailable. Please retry later.'
+          : 'Unable to complete resume security scanning',
+      });
+    });
   });
 };
