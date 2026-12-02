@@ -401,14 +401,14 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.ok(rotatedCookie);
       assert.notEqual(rotatedCookie, originalCookie);
 
-      const stillActive = await request('/api/jobs/mine', { headers: bearer(rotated.body.token) });
+      const stillActive = await request('/api/profile', { headers: bearer(rotated.body.token) });
       assert.equal(stillActive.response.status, 200);
 
       const revoked = await request(`/api/auth/sessions/${sessionId}`, {
         method: 'DELETE', headers: bearer(rotated.body.token),
       });
       assert.equal(revoked.response.status, 204);
-      const immediatelyRevoked = await request('/api/jobs/mine', { headers: bearer(rotated.body.token) });
+      const immediatelyRevoked = await request('/api/profile', { headers: bearer(rotated.body.token) });
       assert.equal(immediatelyRevoked.response.status, 401);
 
       const replayUser = await User.create({ name: 'Replay User', email: 'replay.integration@example.test', password: 'StrongPass123!', role: 'candidate' });
@@ -420,7 +420,7 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(firstRefresh.response.status, 200);
       const replayAttempt = await request('/api/auth/refresh', { method: 'POST', headers: { Cookie: replayCookie } });
       assert.equal(replayAttempt.response.status, 401);
-      const compromisedSession = await request('/api/jobs/mine', { headers: bearer(firstRefresh.body.token) });
+      const compromisedSession = await request('/api/profile', { headers: bearer(firstRefresh.body.token) });
       assert.equal(compromisedSession.response.status, 401);
     });
 
