@@ -23,7 +23,7 @@ const Register = () => {
     try {
       const response = await api.post('/auth/register', { name: formData.name.trim(), email: formData.email.trim(), password: formData.password });
       setAccessToken(response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data));
+      localStorage.setItem('user', JSON.stringify({ _id: response.data._id, name: response.data.name, email: response.data.email, role: response.data.role }));
       toast.success('Your workspace is ready!', { id: loadingToast });
       navigate('/dashboard');
     } catch (error: any) {
