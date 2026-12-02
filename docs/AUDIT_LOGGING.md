@@ -101,3 +101,11 @@ These thresholds are intentionally conservative starting points and should be tu
 6. Record the incident and review whether thresholds or capacity need adjustment.
 
 The dashboard is read-only. It does not retry, requeue, delete, or mutate outbox events.
+
+## Audit search and evidence export
+
+The admin dashboard provides an audit explorer backed by `GET /api/admin/audit-logs`. Supported filters are exact action, exact entity type, actor ObjectId, entity ObjectId, request correlation ID, date/time bounds, and bounded literal text search over action/entity type. Results are ordered newest-first with a stable secondary sort and a maximum page size of 100. Invalid identifiers, malformed filters, invalid dates, and inverted date ranges return HTTP 400 rather than silently broadening the query.
+
+Administrators can export the same filtered result set through `GET /api/admin/audit-logs/export`. The CSV export is capped at the 5,000 newest matching records and exposes `X-Export-Truncated` when additional matching records were not included. CSV fields are quoted and spreadsheet formula prefixes are neutralized. Actor email addresses are excluded; exports include actor ID, display name/role, action, entity type/ID, timestamp, correlation ID, and sanitized metadata. Responses use `Cache-Control: no-store`.
+
+Treat exported audit evidence as sensitive operational data. Store it only in approved access-controlled locations, share it on a need-to-know basis, and follow the organization's retention policy. CSV export is not a cryptographically signed or tamper-proof evidence package; use protected database backups and independent immutable storage where stronger integrity controls are required.
