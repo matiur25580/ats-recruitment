@@ -26,10 +26,9 @@ const getStoredRole = (): string => {
 
 const ProtectedRoute = ({ children, ready }: { children: React.ReactNode; ready: boolean }) => {
   if (!ready) return <div className="grid min-h-screen place-items-center text-sm text-slate-500">Restoring your secure session…</div>;
-  const token = localStorage.getItem('token');
   const rawUser = localStorage.getItem('user');
 
-  if (!token || !rawUser) {
+  if (!rawUser) {
     return <Navigate to="/login" replace />;
   }
 
@@ -37,12 +36,10 @@ const ProtectedRoute = ({ children, ready }: { children: React.ReactNode; ready:
     const user = JSON.parse(rawUser);
     const validRole = ['candidate', 'recruiter', 'admin'].includes(user?.role);
     if (!user?._id || !validRole) {
-      localStorage.removeItem('token');
       localStorage.removeItem('user');
       return <Navigate to="/login" replace />;
     }
   } catch {
-    localStorage.removeItem('token');
     localStorage.removeItem('user');
     return <Navigate to="/login" replace />;
   }
