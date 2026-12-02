@@ -6,6 +6,7 @@ const User = require('../dist/models/User').default;
 const Job = require('../dist/models/Job').default;
 const Application = require('../dist/models/Application').default;
 const AuditLog = require('../dist/models/AuditLog').default;
+const RateLimitBucket = require('../dist/models/RateLimitBucket').default;
 const cloudinary = require('../dist/config/cloudinary').default;
 const mailer = require('../dist/utils/mailer');
 let capturedResetEmail = null;
@@ -51,7 +52,7 @@ const bearer = (token) => ({ Authorization: `Bearer ${token}` });
 test('MongoDB-backed API integration: auth, roles, job ownership, applications and private data', async (t) => {
   assert.ok(process.env.MONGO_URI, 'MONGO_URI must point to an isolated test database');
   await mongoose.connect(process.env.MONGO_URI);
-  await Promise.all([User.init(), Job.init(), Application.init(), AuditLog.init()]);
+  await Promise.all([User.init(), Job.init(), Application.init(), AuditLog.init(), RateLimitBucket.init()]);
 
   server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -352,6 +353,28 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       const deleted = await request('/api/profile/resume', { method: 'DELETE', headers: bearer(candidateToken) });
       assert.equal(deleted.response.status, 200);
       assert.ok(destroyedCloudinaryIds.includes('integration/private-resume-2'));
+    });
+
+    await t.test('application submissions are throttled per client and candidate account', async () => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const form = new FormData();
+        form.append('resume', new Blob([Buffer.from('%PDF-1.7 duplicate attempt')], { type: 'application/pdf' }), 'resume.pdf');
+        const duplicate = await request(`/api/applications/${job._id}`, {
+          method: 'POST', headers: bearer(candidateToken), body: form,
+        });
+        assert.equal(duplicate.response.status, 400);
+        assert.match(duplicate.body.message, /already applied/i);
+      }
+
+      const blockedForm = new FormData();
+      blockedForm.append('resume', new Blob([Buffer.from('%PDF-1.7 throttled attempt')], { type: 'application/pdf' }), 'resume.pdf');
+      const blocked = await request(`/api/applications/${job._id}`, {
+        method: 'POST', headers: bearer(candidateToken), body: blockedForm,
+      });
+      assert.equal(blocked.response.status, 429);
+      assert.ok(Number(blocked.response.headers.get('retry-after')) > 0);
+      assert.equal(blocked.response.headers.get('x-ratelimit-limit'), '5');
+      assert.equal(blocked.response.headers.get('x-ratelimit-remaining'), '0');
     });
 
     await t.test('password recovery uses one-time expiring tokens and revokes existing sessions', async () => {

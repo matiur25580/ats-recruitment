@@ -14,6 +14,7 @@ import {
 } from '../controllers/applicationController';
 import { protect } from '../middlewares/authMiddleware';
 import { authorizeRoles } from '../middlewares/roleMiddleware';
+import { applicationNotificationRateLimit, applicationSubmitRateLimit, resumeDownloadRateLimit } from '../middlewares/apiRateLimit';
 
 // Keep the upload in memory temporarily so the controller can validate and send it to private storage.
 const storage = multer.memoryStorage();
@@ -27,16 +28,16 @@ const router = express.Router();
 // ১. ক্যান্ডিডেটের নিজের অ্যাপ্লিকেশন দেখা (এটি অবশ্যই /:jobId এর আগে থাকবে)
 router.get('/my-applications', protect, authorizeRoles('candidate'), getCandidateApplications);
 
-router.get('/:appId/resume', protect, authorizeRoles('candidate', 'recruiter'), getApplicationResume);
+router.get('/:appId/resume', protect, authorizeRoles('candidate', 'recruiter'), resumeDownloadRateLimit, getApplicationResume);
 
 // ২. ক্যান্ডিডেটের জবে অ্যাপ্লাই করা
-router.post('/:jobId', protect, authorizeRoles('candidate'), upload.single('resume'), applyForJob);
+router.post('/:jobId', protect, authorizeRoles('candidate'), applicationSubmitRateLimit, upload.single('resume'), applyForJob);
 
 // ৩. রিক্রুটারের জবের অ্যাপ্লিকেশনগুলো দেখা
 router.get('/:jobId', protect, authorizeRoles('recruiter'), getJobApplications);
 
 // ৪. রিক্রুটারের স্ট্যাটাস আপডেট করা
-router.put('/:appId/status', protect, authorizeRoles('recruiter'), updateApplicationStatus);
+router.put('/:appId/status', protect, authorizeRoles('recruiter'), applicationNotificationRateLimit, updateApplicationStatus);
 router.post('/:appId/notes', protect, authorizeRoles('recruiter'), addRecruiterNote);
 
 export default router;

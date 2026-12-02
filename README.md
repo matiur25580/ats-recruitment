@@ -239,6 +239,7 @@ Authorization: Bearer <your-jwt>
 - Recruiter access to applications and resumes is scoped to jobs owned by that recruiter.
 - Resume PDFs are stored as private Cloudinary resources. The API checks ownership before issuing short-lived download links.
 - Upload endpoints enforce file-size limits and verify PDF content signatures.
+- Shared MongoDB-backed rate limits apply per client IP and authenticated account to job browsing, application submissions (including the AI analysis path), resume uploads/download links, status-change notifications, and password-reset emails. Counters fail closed if the shared store is unavailable.
 - Configure `CORS_ORIGIN` for the exact production frontend origin(s); store secrets in environment variables or deployment secret stores.
 
 **Login privacy:** Unknown-email and incorrect-password attempts return the same generic response. The server also performs a dummy bcrypt comparison for unknown accounts to reduce timing-based account enumeration. Authentication endpoints remain rate-limited.

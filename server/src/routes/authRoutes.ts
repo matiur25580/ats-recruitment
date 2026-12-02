@@ -5,13 +5,14 @@
 import express from 'express';
 import { registerUser, loginUser, forgotPassword, resetPassword } from '../controllers/authController';
 import { authRateLimit } from '../middlewares/authRateLimit';
+import { passwordResetEmailRateLimit } from '../middlewares/apiRateLimit';
 
 const router = express.Router();
 
 // POST /register creates a public candidate account; role assignment is controlled by the server.
 router.post('/register', authRateLimit, registerUser);
 router.post('/login', authRateLimit, loginUser);
-router.post('/forgot-password', authRateLimit, forgotPassword);
+router.post('/forgot-password', authRateLimit, passwordResetEmailRateLimit, forgotPassword);
 router.post('/reset-password', authRateLimit, resetPassword);
 
 export default router;

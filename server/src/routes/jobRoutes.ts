@@ -6,13 +6,14 @@ import express from 'express';
 import { createJob, getJobs, getRecruiterJobs, updateJob, updateJobLifecycle } from '../controllers/jobController';
 import { protect } from '../middlewares/authMiddleware';
 import { authorizeRoles } from '../middlewares/roleMiddleware';
+import { jobBrowseRateLimit } from '../middlewares/apiRateLimit';
 
 const router = express.Router();
 
 // সবাই জব দেখতে পারবে, কিন্তু শুধু রিক্রুটাররা জব তৈরি করতে পারবে
 // Public users may browse jobs; only authenticated recruiters may create them.
 router.route('/')
-  .get(getJobs)
+  .get(jobBrowseRateLimit, getJobs)
   .post(protect, authorizeRoles('recruiter'), createJob);
 
 router.get('/mine', protect, authorizeRoles('recruiter'), getRecruiterJobs);
