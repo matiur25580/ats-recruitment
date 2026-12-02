@@ -279,7 +279,10 @@ Cloudinary, SMTP, and Gemini provider calls are not treated as live checks in no
 - Job listings support server-side pagination and search, with public filters for job type, experience level, and location.
 - Recruiter job lists support status filtering.
 - Recruiter applicant lists support pagination, candidate name/email or cover-letter search, and application status filtering.
-- Admin audit logs support pagination and optional `action` and `entityType` filters.
+- Admin audit logs support pagination, exact filters, bounded literal search, and safe CSV evidence export.
+- Administrators can create HMAC-SHA256 checkpoints for bounded UTC audit ranges and verify the current records against the signed digest.
+- Admin compliance reports summarize audit event volumes by action, entity type, and UTC day without exposing actor identities or event metadata.
+- Audit evidence retention, legal-hold handling, key custody, and integrity limitations are documented in [the audit retention policy](docs/AUDIT_RETENTION_POLICY.md).
 - Audit events cover job creation/updates/status changes, application submissions/status changes, and recruiter notes. Safe metadata is recorded—not resume bytes, credentials, or request bodies.
 - SMTP supports Gmail or a generic provider. Notification delivery retries once; a failed notification does not roll back a saved application or status change.
 
