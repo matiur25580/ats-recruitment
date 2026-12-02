@@ -5,7 +5,7 @@ import Session from '../models/Session';
 import generateToken from '../utils/generateToken';
 import {
   clearRefreshCookie, hashToken, parseRefreshCookie, REFRESH_COOKIE_NAME,
-  refreshCookieOptions,
+  refreshCookieOptions, SESSION_TTL_MS,
 } from '../utils/sessionService';
 import { AuthRequest } from '../middlewares/authMiddleware';
 
@@ -72,7 +72,7 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
     const rotated = await Session.findOneAndUpdate(
       { _id: session._id, refreshTokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now } },
       {
-        $set: { refreshTokenHash: nextHash, lastUsedAt: now },
+        $set: { refreshTokenHash: nextHash, lastUsedAt: now, expiresAt: new Date(now.getTime() + SESSION_TTL_MS) },
         $push: { usedRefreshTokenHashes: { $each: [presentedHash], $slice: -5 } },
       },
       { new: true },
