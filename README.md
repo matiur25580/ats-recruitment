@@ -289,12 +289,6 @@ Cloudinary, SMTP, and Gemini provider calls are not treated as live checks in no
 - Audit events cover job creation/updates/status changes, application submissions/status changes, and recruiter notes. Safe metadata is recorded—not resume bytes, credentials, or request bodies.
 - SMTP supports Gmail or a generic provider. Notification delivery retries once; a failed notification does not roll back a saved application or status change.
 
-## Deployment
-
-See the **[Render + Vercel + MongoDB Atlas deployment guide](DEPLOYMENT.md)** for production topology, build settings, environment variables, Atlas network restrictions, and post-deployment checks.
-
-A Render Blueprint is provided at `render.yaml` with automatic deploys disabled; Vercel SPA routing is configured in `client/vercel.json`. Deployments are intentionally manual and should be started by the repository owner after reviewing and merging the intended changes.
-
 ### Manual integration smoke test
 
 The `Production integration smoke test` workflow is manually dispatched. It checks the deployed API and frontend, uploads and downloads a temporary private PDF through Cloudinary, sends the PDF for Gemini analysis, and sends a test email through the configured SMTP provider. The temporary Cloudinary object is deleted after the run.
@@ -334,28 +328,7 @@ A passing CI run demonstrates that the checked-in code builds and the automated 
 The **[ATS Project Learning & Interview Guide](docs/PROJECT_LEARNING_GUIDE.md)** explains the architecture, request lifecycle, data relationships, authentication, authorization, resume storage, AI analysis, and an interview-ready project summary. The [Enterprise Session Management design](docs/SESSION_MANAGEMENT.md) documents token rotation, replay handling, cookie security, and device revocation.
 
 Suggested study order:
-1. Frontend entry point and routes.
-2. Shared Axios client and JWT flow.
-3. Express bootstrap and API routes.
-4. Authentication and role middleware.
-5. Mongoose models and relationships.
-6. Controllers and candidate/recruiter workflows.
-7. Cloudinary, Gemini, and email integrations.
-
-## Product dashboard gallery
-
-The following 12 laptop-format screens are **illustrative interface concepts**, not captured production screenshots. They represent documented candidate and recruiter workflows.
-
-<details>
-<summary><strong>Candidate workspace</strong> — 6 screens</summary>
-
-**01 · Candidate dashboard**
-
-<img src="docs/images/dashboard-01.svg" alt="HireFlow candidate dashboard concept" width="100%" />
-
-**02 · Explore jobs**
-
-<img src="docs/images/dashboard-02.svg" alt="HireFlow job discovery concept" width="100%" />
+1. Frontend entry pointireFlow job discovery concept" width="100%" />
 
 **03 · My applications**
 
