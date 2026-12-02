@@ -41,10 +41,11 @@ const AdminDashboard = () => {
 
   useEffect(() => { void loadOverview(); }, []);
 
-  const logout = () => {
+  const logout = async () => {
+    try { await api.post('/auth/logout'); } catch { /* clear local session even when offline */ }
     setAccessToken(null);
     localStorage.removeItem('user');
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   const totals = overview?.totals;
