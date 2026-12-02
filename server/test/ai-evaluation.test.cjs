@@ -52,6 +52,7 @@ test('accepts only the exact bounded advisory response schema', () => {
 
 test('rejects summaries that reference protected attributes or contain unsafe markup', () => {
   assert.equal(validateResumeAnalysis(JSON.stringify({ matchScore: 80, aiSummary: 'Young male candidate with strong skills.' })), null);
+  assert.equal(validateResumeAnalysis(JSON.stringify({ matchScore: 80, aiSummary: 'Older female applicant.' })), null);
   assert.deepEqual(
     validateResumeAnalysis(JSON.stringify({ matchScore: 80, aiSummary: '<b>Strong</b> skills\nwith evidence.' })),
     { matchScore: 80, aiSummary: 'Strong skills with evidence.' },
