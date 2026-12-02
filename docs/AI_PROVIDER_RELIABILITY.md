@@ -8,10 +8,10 @@ The integration uses the Gemini SDK's native per-request timeout option and a bo
 
 | Environment variable | Default | Allowed range | Purpose |
 | --- | ---: | ---: | --- |
-| \`GEMINI_REQUEST_TIMEOUT_MS\` | 12000 | 1000–30000 | Timeout for each Gemini HTTP attempt |
-| \`GEMINI_MAX_ATTEMPTS\` | 2 | 1–2 | Total attempts, including the first request |
-| \`GEMINI_RETRY_BASE_DELAY_MS\` | 250 | 50–2000 | Linear backoff base; attempt 1 waits one base interval |
-| \`GEMINI_MAX_CONCURRENT_REQUESTS\` | 3 | 1–10 | In-flight provider operations per Node.js process |
+| `GEMINI_REQUEST_TIMEOUT_MS` | 12000 | 1000–30000 | Timeout for each Gemini HTTP attempt |
+| `GEMINI_MAX_ATTEMPTS` | 2 | 1–2 | Total attempts, including the first request |
+| `GEMINI_RETRY_BASE_DELAY_MS` | 250 | 50–2000 | Linear backoff base; attempt 1 waits one base interval |
+| `GEMINI_MAX_CONCURRENT_REQUESTS` | 3 | 1–10 | In-flight provider operations per Node.js process |
 
 Invalid values fall back to defaults; values outside the supported range are clamped. Retry is limited to HTTP 408, 429, 500, 502, 503 and 504, known transient network errors, and timeout errors. Client/authentication errors such as 400 and 401 are not retried. There is no unbounded retry loop.
 
@@ -19,14 +19,14 @@ The concurrency ceiling is process-local, not a cluster-wide quota. When the pro
 
 ## Operational events
 
-Each logical provider operation emits one structured \`ai_provider_request_completed\` event with:
-- outcome (\`success\`, \`failed\`, \`timeout\`, or \`rejected_busy\`)
+Each logical provider operation emits one structured `ai_provider_request_completed` event with:
+- outcome (`success`, `failed`, `timeout`, or `rejected_busy`)
 - elapsed milliseconds, attempts, retries
 - configured request timeout and current/max in-flight count
 
 The event deliberately excludes prompts, resume text, candidate identifiers, model output, credentials, and raw provider error messages. The service's existing safe error logger records only bounded error name/code and operation context.
 
-A process-local metrics snapshot is available to code through \`getAiProviderMetrics()\`; it is diagnostic state and resets when the process restarts. It is not a durable metrics backend or cross-instance aggregation.
+A process-local metrics snapshot is available to code through `getAiProviderMetrics()`; it is diagnostic state and resets when the process restarts. It is not a durable metrics backend or cross-instance aggregation.
 
 ## Verification and limitations
 
