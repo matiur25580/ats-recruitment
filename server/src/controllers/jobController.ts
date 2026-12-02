@@ -2,6 +2,7 @@
  * LEARNING NOTE: Job handlers enforce recruiter ownership and explicit lifecycle transitions at the API boundary.
  * Interview tip: explain why clients never supply the recruiter ID and why closed jobs cannot receive applications.
  */
+import { logRequestError } from '../utils/safeLogger';
 import { Request, Response } from 'express';
 import Job from '../models/Job';
 import { AuthRequest } from '../middlewares/authMiddleware';
@@ -56,7 +57,7 @@ export const createJob = async (req: AuthRequest, res: Response): Promise<void> 
     });
     res.status(201).json(createdJob);
   } catch (error: unknown) {
-    console.error('Failed to create job', error);
+    logRequestError('job_create_failed', error, req, res, 'create_job');
     res.status(500).json({ message: 'Unable to create job' });
   }
 };
@@ -99,7 +100,7 @@ export const getJobs = async (req: Request, res: Response): Promise<void> => {
     ]);
     res.json({ items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (error: unknown) {
-    console.error('Failed to retrieve jobs', error);
+    logRequestError('job_list_failed', error, req, res, 'list_jobs');
     res.status(500).json({ message: 'Unable to retrieve jobs' });
   }
 };
@@ -140,7 +141,7 @@ export const updateJob = async (req: AuthRequest, res: Response): Promise<void> 
     }
     res.json(result.job);
   } catch (error: unknown) {
-    console.error('Failed to update job', error);
+    logRequestError('job_update_failed', error, req, res, 'update_job');
     res.status(500).json({ message: 'Unable to update job' });
   }
 };
@@ -176,7 +177,7 @@ export const updateJobLifecycle = async (req: AuthRequest, res: Response): Promi
     }
     res.json({ message: `Job ${status.toLowerCase()} successfully`, job: result.job });
   } catch (error: unknown) {
-    console.error('Failed to change job lifecycle', error);
+    logRequestError('job_lifecycle_update_failed', error, req, res, 'update_job_lifecycle');
     res.status(500).json({ message: 'Unable to change job status' });
   }
 };
@@ -197,7 +198,7 @@ export const getRecruiterJobs = async (req: AuthRequest, res: Response): Promise
     ]);
     res.json({ items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (error: unknown) {
-    console.error('Failed to retrieve recruiter jobs', error);
+    logRequestError('recruiter_job_list_failed', error, req, res, 'list_recruiter_jobs');
     res.status(500).json({ message: 'Unable to retrieve your jobs' });
   }
 };
