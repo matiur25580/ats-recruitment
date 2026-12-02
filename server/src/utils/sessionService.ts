@@ -3,7 +3,7 @@ import { Request, Response } from 'express';
 import { IUser } from '../models/User';
 import Session from '../models/Session';
 import generateToken from './generateToken';
-import { recordAuditEvent } from './audit';
+import { enqueueAuditEvent, withAuditTransaction } from './audit';
 
 export const REFRESH_COOKIE_NAME = 'hireflow_session';
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -29,17 +29,20 @@ export const issueSession = async (user: IUser, req: Request, res: Response) => 
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
   const absoluteExpiresAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
-  const session = await Session.create({
-    user: user._id,
-    tokenVersion: user.tokenVersion || 0,
-    refreshTokenHash: hashToken(rawRefreshToken),
-    userAgent: req.get('user-agent')?.slice(0, 300),
-    ipAddressHash: hashToken(req.ip || req.socket.remoteAddress || 'unknown'),
-    lastUsedAt: new Date(),
-    expiresAt,
-    absoluteExpiresAt,
+  const session = await withAuditTransaction(async (dbSession) => {
+    const [created] = await Session.create([{
+      user: user._id,
+      tokenVersion: user.tokenVersion || 0,
+      refreshTokenHash: hashToken(rawRefreshToken),
+      userAgent: req.get('user-agent')?.slice(0, 300),
+      ipAddressHash: hashToken(req.ip || req.socket.remoteAddress || 'unknown'),
+      lastUsedAt: new Date(),
+      expiresAt,
+      absoluteExpiresAt,
+    }], { session: dbSession });
+    await enqueueAuditEvent({ actorId: user._id, action: 'auth.session_created', entityType: 'Session', entityId: created._id, metadata: { expiresAt, absoluteExpiresAt }, requestId: req.header('x-request-id') }, dbSession);
+    return created;
   });
-  await recordAuditEvent({ actorId: user._id, action: 'auth.session_created', entityType: 'Session', entityId: session._id, metadata: { expiresAt, absoluteExpiresAt }, requestId: req.header('x-request-id') });
   res.cookie(REFRESH_COOKIE_NAME, `${session.id}.${rawRefreshToken}`, refreshCookieOptions());
   return {
     token: generateToken(user._id.toString(), user.tokenVersion || 0, session.id),
