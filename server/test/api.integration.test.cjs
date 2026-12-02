@@ -408,7 +408,12 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.notEqual(rotated.body.token, originalToken);
       const rotatedCookie = rotated.response.headers.get('set-cookie')?.split(';')[0];
       assert.ok(rotatedCookie);
-      assert.notEqual(rotatedCookie, originalCookie);
+      const parsedRotatedCookie = parseRefreshCookie(rotatedCookie.slice('hireflow_session='.length));
+      assert.ok(parsedRotatedCookie, 'rotated response should set a valid refresh credential');
+      const rotatedSession = await Session.findById(sessionId).select('+refreshTokenHash');
+      assert.ok(rotatedSession);
+      assert.notEqual(rotatedSession.refreshTokenHash, persistedSession.refreshTokenHash);
+      assert.equal(rotatedSession.refreshTokenHash, hashToken(parsedRotatedCookie.token));
 
       const stillActive = await request('/api/profile', { headers: bearer(rotated.body.token) });
       assert.equal(stillActive.response.status, 200);
