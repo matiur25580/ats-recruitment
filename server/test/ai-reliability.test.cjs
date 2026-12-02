@@ -114,3 +114,15 @@ test('provider metrics expose counters only, never request payloads', async () =
   assert.equal(Object.hasOwn(after, 'prompt'), false);
   assert.equal(Object.hasOwn(after, 'resumeText'), false);
 });
+
+
+test('retries a timed-out request only within the configured attempt budget', async () => {
+  let calls = 0;
+  await assert.rejects(runAiProviderRequest(async () => {
+    calls += 1;
+    const error = new Error('request timed out');
+    error.name = 'AbortError';
+    throw error;
+  }, config({ maxAttempts: 2 })), /request timed out/);
+  assert.equal(calls, 2);
+});
