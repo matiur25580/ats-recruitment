@@ -7,7 +7,7 @@ import { Activity, BriefcaseBusiness, Users, UserRoundCheck, FileText, LogOut, R
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import api from '../services/api';
+import api, { setAccessToken } from '../services/api';
 
 type Overview = {
   totals: { users: number; candidates: number; recruiters: number; jobs: number; applications: number };
@@ -42,7 +42,7 @@ const AdminDashboard = () => {
   useEffect(() => { void loadOverview(); }, []);
 
   const logout = () => {
-    localStorage.removeItem('token');
+    setAccessToken(null);
     localStorage.removeItem('user');
     navigate('/login');
   };
