@@ -55,6 +55,14 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    const user = await User.findById(session.user).select('-password');
+    if (!user || session.tokenVersion !== (user.tokenVersion || 0)) {
+      await Session.updateOne({ _id: session._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      clearRefreshCookie(res);
+      res.status(401).json({ message: 'Session expired. Please sign in again.' });
+      return;
+    }
+
     const presentedHash = hashToken(parsed.token);
     if (session.refreshTokenHash !== presentedHash) {
       if (session.usedRefreshTokenHashes.includes(presentedHash)) {
@@ -80,14 +88,6 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
 
     if (!rotated) {
       // A concurrent or replayed refresh lost the atomic rotation race; do not issue another credential.
-      clearRefreshCookie(res);
-      res.status(401).json({ message: 'Session expired. Please sign in again.' });
-      return;
-    }
-
-    const user = await User.findById(session.user).select('-password');
-    if (!user) {
-      await Session.updateOne({ _id: session._id }, { $set: { revokedAt: now } });
       clearRefreshCookie(res);
       res.status(401).json({ message: 'Session expired. Please sign in again.' });
       return;
