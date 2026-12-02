@@ -6,7 +6,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User';
-import generateToken from '../utils/generateToken';
+import { issueSession } from '../utils/sessionService';
 import { isValidEmail, isValidPassword } from '../utils/validation';
 import { sendEmail } from '../utils/mailer';
 
@@ -47,12 +47,14 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
     // Public registration must never grant privileged roles.
     const user = await User.create({ name, email, password, role: 'candidate' });
 
+    const session = await issueSession(user, req, res);
     res.status(201).json({
       _id: user._id,
       name: user.name,
       email: user.email,
       role: user.role,
-      token: generateToken(user._id.toString(), user.tokenVersion || 0),
+      token: session.token,
+      sessionId: session.sessionId,
     });
   } catch (error: unknown) {
     if (isDuplicateKeyError(error)) {
@@ -89,12 +91,14 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    const session = await issueSession(user, req, res);
     res.json({
       _id: user._id,
       name: user.name,
       email: user.email,
       role: user.role,
-      token: generateToken(user._id.toString(), user.tokenVersion || 0),
+      token: session.token,
+      sessionId: session.sessionId,
     });
   } catch (error: unknown) {
     console.error('Login failed', error instanceof Error ? error.message : 'Unknown error');
