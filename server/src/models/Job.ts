@@ -23,12 +23,16 @@ export interface IJob extends Document {
 
 const jobSchema: Schema = new Schema(
   {
-    title: { type: String, required: true, trim: true },
-    description: { type: String, required: true, trim: true },
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    description: { type: String, required: true, trim: true, maxlength: 20000 },
     companyName: { type: String, trim: true, maxlength: 120 },
     vacancies: { type: Number, min: 1 },
-    requirements: [{ type: String, trim: true }],
-    location: { type: String, required: true, trim: true },
+    requirements: {
+      type: [{ type: String, trim: true, maxlength: 300 }],
+      default: [],
+      validate: { validator: (items: string[]) => items.length <= 50, message: 'A job can have at most 50 requirements' },
+    },
+    location: { type: String, required: true, trim: true, maxlength: 160 },
     salary: { type: Number, required: true, min: 0 },
     jobType: { type: String, enum: ['Full-time', 'Part-time', 'Contract', 'Internship'], required: true },
     experienceLevel: { type: String, enum: ['Entry', 'Mid', 'Senior'], required: true },
