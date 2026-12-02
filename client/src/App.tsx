@@ -13,7 +13,7 @@ import Dashboard from './pages/Dashboard';
 import CandidateProfile from './pages/CandidateProfile';
 import AdminDashboard from './pages/AdminDashboard';
 import Sessions from './pages/Sessions';
-import api, { refreshAccessToken, setAccessToken } from './services/api';
+import { refreshAccessToken, setAccessToken } from './services/api';
 
 // Route guard: checks the saved session before rendering pages that require login.
 const getStoredRole = (): string => {
