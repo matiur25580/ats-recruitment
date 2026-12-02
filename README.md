@@ -30,6 +30,7 @@ The platform also includes **AI-assisted resume-to-job analysis** using Google G
 
 ### Candidate experience
 - Candidate registration and sign-in with clear validation and login feedback.
+- Short-lived access tokens, rotating HttpOnly refresh cookies, replay detection, and device-level session revocation.
 - Password recovery using hashed, single-use tokens that expire after 30 minutes.
 - Editable profile with headline, summary, location, contact details, skills, work history, and education.
 - Profile completion checklist.
@@ -62,7 +63,7 @@ The platform also includes **AI-assisted resume-to-job analysis** using Google G
 | Visualization | Recharts |
 | Backend | Node.js 22, Express 5, TypeScript |
 | Database | MongoDB, Mongoose |
-| Authentication | JWT, bcryptjs |
+| Authentication | 10-minute JWT access tokens, rotating HttpOnly refresh cookies, MongoDB sessions, bcryptjs |
 | Resume storage | Cloudinary private raw resources |
 | AI analysis | Google Gemini API, pdf-parse v2 |
 | Email | Nodemailer, configurable SMTP |
@@ -73,7 +74,7 @@ The platform also includes **AI-assisted resume-to-job analysis** using Google G
 ```text
 React + TypeScript (Vite)
           |
-          | Axios + JWT Bearer token
+          | Axios + in-memory access JWT / HttpOnly refresh cookie
           v
      Express REST API
           |
@@ -210,6 +211,10 @@ All endpoints are mounted under `/api`.
 | POST | `/auth/login` | Public | Sign in |
 | POST | `/auth/forgot-password` | Public | Request password reset |
 | POST | `/auth/reset-password` | Public | Reset password with one-time token |
+| POST | `/auth/refresh` | Refresh cookie | Rotate refresh token and issue a new access token |
+| POST | `/auth/logout` | Refresh cookie | Revoke current session |
+| GET | `/auth/sessions` | Authenticated | List active sessions |
+| DELETE | `/auth/sessions/:sessionId` | Authenticated | Revoke one owned session |
 | GET | `/jobs` | Public | Browse job records |
 | POST | `/jobs` | Recruiter | Create a job |
 | POST | `/applications/:jobId` | Candidate | Apply for a job |
@@ -234,7 +239,9 @@ Authorization: Bearer <your-jwt>
 - Public registration creates a **candidate** account; the server ignores client-supplied role values.
 - Passwords are hashed with bcrypt.
 - Password-reset tokens are cryptographically random, stored as SHA-256 hashes, single-use, and expire after 30 minutes. Resetting a password increments the session version so previously issued JWTs stop working.
-- Protected requests verify JWTs and load the current user from the database.
+- Protected requests verify short-lived JWTs, load the current user, compare account token versions, and check the referenced MongoDB session is active.
+- Refresh tokens are random opaque credentials stored only as SHA-256 hashes in MongoDB; the browser receives them only in HttpOnly cookies. Refresh rotation detects replay and revokes the affected session.
+- Users can review active devices and revoke one session immediately. Password resets invalidate existing sessions.
 - Role middleware restricts candidate and recruiter actions.
 - Recruiter access to applications and resumes is scoped to jobs owned by that recruiter.
 - Resume PDFs are stored as private Cloudinary resources. The API checks ownership before issuing short-lived download links.
@@ -319,7 +326,7 @@ A passing CI run demonstrates that the checked-in code builds and the automated 
 
 ## Learning and interview preparation
 
-The **[ATS Project Learning & Interview Guide](docs/PROJECT_LEARNING_GUIDE.md)** explains the architecture, request lifecycle, data relationships, authentication, authorization, resume storage, AI analysis, and an interview-ready project summary.
+The **[ATS Project Learning & Interview Guide](docs/PROJECT_LEARNING_GUIDE.md)** explains the architecture, request lifecycle, data relationships, authentication, authorization, resume storage, AI analysis, and an interview-ready project summary. The [Enterprise Session Management design](docs/SESSION_MANAGEMENT.md) documents token rotation, replay handling, cookie security, and device revocation.
 
 Suggested study order:
 1. Frontend entry point and routes.
