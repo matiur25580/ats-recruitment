@@ -2,6 +2,7 @@
  * LEARNING NOTE: Candidate profile API: validates profile fields and securely manages private PDF resumes.
  * Interview tip: explain the responsibility of this file and how data flows through it.
  */
+import { logRequestError } from '../utils/safeLogger';
 import { Response } from 'express';
 import User, { IEducation, IExperience } from '../models/User';
 import { AuthRequest } from '../middlewares/authMiddleware';
@@ -64,7 +65,7 @@ export const getCandidateProfile = async (req: AuthRequest, res: Response): Prom
     const profile = user.toObject();
     res.json({ ...profile, hasResume: Boolean(user.resumeFileName) });
   } catch (error) {
-    console.error('Unable to load candidate profile', error);
+    logRequestError('candidate_profile_load_failed', error, req, res, 'get_profile');
     res.status(500).json({ message: 'Unable to load profile' });
   }
 };
@@ -107,7 +108,7 @@ export const updateCandidateProfile = async (req: AuthRequest, res: Response): P
     if (!saved) { res.status(404).json({ message: 'Profile not found after update' }); return; }
     res.json({ ...saved.toObject(), hasResume: Boolean(saved.resumeFileName) });
   } catch (error) {
-    console.error('Unable to update candidate profile', error);
+    logRequestError('candidate_profile_update_failed', error, req, res, 'update_profile');
     res.status(500).json({ message: 'Unable to save profile' });
   }
 };
@@ -136,15 +137,15 @@ export const uploadCandidateResume = async (req: AuthRequest, res: Response): Pr
 
     if (previousPublicId) {
       try { await removeResume(previousPublicId); }
-      catch (cleanupError) { console.error('Unable to remove replaced candidate resume', cleanupError); }
+      catch (cleanupError) { logRequestError('replaced_resume_cleanup_failed', cleanupError, req, res, 'replace_resume_cleanup'); }
     }
     res.status(200).json({ message: 'Resume uploaded successfully', resumeFileName: user.resumeFileName, resumeUploadedAt: user.resumeUploadedAt });
   } catch (error) {
     if (newPublicId) {
       try { await removeResume(newPublicId); }
-      catch (cleanupError) { console.error('Unable to clean up failed resume upload', cleanupError); }
+      catch (cleanupError) { logRequestError('failed_resume_upload_cleanup_failed', cleanupError, req, res, 'upload_resume_cleanup'); }
     }
-    console.error('Unable to upload candidate resume', error);
+    logRequestError('candidate_resume_upload_failed', error, req, res, 'upload_resume');
     res.status(500).json({ message: 'Unable to upload resume' });
   }
 };
@@ -159,7 +160,7 @@ export const getCandidateResume = async (req: AuthRequest, res: Response): Promi
     });
     res.json({ url, expiresAt, fileName: user.resumeFileName });
   } catch (error) {
-    console.error('Unable to create candidate resume link', error);
+    logRequestError('candidate_resume_link_failed', error, req, res, 'get_resume_link');
     res.status(500).json({ message: 'Unable to retrieve resume' });
   }
 };
@@ -175,12 +176,12 @@ export const deleteCandidateResume = async (req: AuthRequest, res: Response): Pr
     await user.save();
     try { await removeResume(publicId); }
     catch (error) {
-      console.error('Resume removed from profile but Cloudinary cleanup failed', error);
+      logRequestError('candidate_resume_remote_cleanup_failed', error, req, res, 'delete_resume_remote_cleanup');
       res.status(502).json({ message: 'Resume was detached from your profile, but storage cleanup needs attention' }); return;
     }
     res.json({ message: 'Resume removed successfully' });
   } catch (error) {
-    console.error('Unable to delete candidate resume', error);
+    logRequestError('candidate_resume_delete_failed', error, req, res, 'delete_resume');
     res.status(500).json({ message: 'Unable to remove resume' });
   }
 };

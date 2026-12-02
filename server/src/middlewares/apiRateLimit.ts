@@ -3,6 +3,7 @@
  * Each policy tracks the trusted client IP and, when authenticated, the account ID. Optional
  * identities (such as a password-reset email) are hashed before persistence and never stored raw.
  */
+import { logRequestError } from '../utils/safeLogger';
 import { createHash } from 'node:crypto';
 import { Request, Response, NextFunction } from 'express';
 import RateLimitBucket from '../models/RateLimitBucket';
@@ -65,13 +66,7 @@ export const createApiRateLimit = (options: ApiRateLimitOptions) => {
       next();
     } catch (error) {
       // Fail closed: expensive operations must not proceed when their shared abuse counter is unavailable.
-      console.error(JSON.stringify({
-        level: 'error',
-        event: 'api_rate_limit_unavailable',
-        policy: options.policy,
-        path: req.path,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      }));
+      logRequestError('api_rate_limit_unavailable', error, req, res, options.policy);
       res.status(503).json({ message: 'This operation is temporarily unavailable. Please try again shortly.' });
     }
   };

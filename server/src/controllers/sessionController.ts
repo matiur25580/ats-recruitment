@@ -1,3 +1,4 @@
+import { logRequestError } from '../utils/safeLogger';
 import { Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import User, { IUser } from '../models/User';
@@ -116,7 +117,7 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
       expiresAt: rotated.expiresAt,
     });
   } catch (error: unknown) {
-    console.error('Session refresh failed', error instanceof Error ? error.message : 'Unknown error');
+    logRequestError('session_refresh_failed', error, req, res, 'refresh_session');
     res.status(503).json({ message: 'Unable to refresh your session right now.' });
   }
 };

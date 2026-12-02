@@ -1,3 +1,4 @@
+import { logRequestError } from '../utils/safeLogger';
 import { Response } from 'express';
 import mongoose from 'mongoose';
 import AuditLog from '../models/AuditLog';
@@ -79,7 +80,7 @@ export const createAuditCheckpoint = async (req: AuthRequest, res: Response): Pr
       createdAt: checkpoint.createdAt,
     });
   } catch (error) {
-    console.error('Failed to create audit integrity checkpoint', error);
+    logRequestError('audit_checkpoint_create_failed', error, req, res, 'create_audit_checkpoint');
     res.status(500).json({ message: 'Unable to create audit integrity checkpoint' });
   }
 };
@@ -126,7 +127,7 @@ export const verifyAuditCheckpoint = async (req: AuthRequest, res: Response): Pr
       checkedAt: new Date().toISOString(),
     });
   } catch (error) {
-    console.error('Failed to verify audit integrity checkpoint', error);
+    logRequestError('audit_checkpoint_verify_failed', error, req, res, 'verify_audit_checkpoint');
     res.status(500).json({ message: 'Unable to verify audit integrity checkpoint' });
   }
 };
@@ -163,7 +164,7 @@ export const getAuditComplianceReport = async (req: AuthRequest, res: Response):
       privacy: 'Aggregate counts only; actor identities and event metadata are not included.',
     });
   } catch (error) {
-    console.error('Failed to generate audit compliance report', error);
+    logRequestError('audit_compliance_report_failed', error, req, res, 'audit_compliance_report');
     res.status(500).json({ message: 'Unable to generate audit compliance report' });
   }
 };

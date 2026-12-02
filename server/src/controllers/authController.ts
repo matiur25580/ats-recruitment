@@ -2,6 +2,7 @@
  * LEARNING NOTE: Authentication handlers: validate signup/login data, persist users, compare password hashes, and issue JWTs.
  * Interview tip: explain what data this layer owns and which layer calls it.
  */
+import { logRequestError } from '../utils/safeLogger';
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
@@ -63,7 +64,7 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       res.status(409).json({ message: 'User already exists' });
       return;
     }
-    console.error('Registration failed', error instanceof Error ? error.message : 'Unknown error');
+    logRequestError('registration_failed', error, req, res, 'register');
     res.status(500).json({ message: 'Unable to register user' });
   }
 };
@@ -103,7 +104,7 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
       sessionId: session.sessionId,
     });
   } catch (error: unknown) {
-    console.error('Login failed', error instanceof Error ? error.message : 'Unknown error');
+    logRequestError('login_failed', error, req, res, 'login');
     res.status(500).json({ message: 'Unable to log in' });
   }
 };
@@ -143,7 +144,7 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
     }
     res.status(200).json({ message: genericMessage });
   } catch (error: unknown) {
-    console.error('Password reset request failed', error instanceof Error ? error.message : 'Unknown error');
+    logRequestError('password_reset_request_failed', error, req, res, 'forgot_password');
     res.status(200).json({ message: genericMessage });
   }
 };
@@ -187,7 +188,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
 
     res.status(200).json({ message: 'Your password has been reset successfully. Please sign in with your new password.' });
   } catch (error: unknown) {
-    console.error('Password reset failed', error instanceof Error ? error.message : 'Unknown error');
+    logRequestError('password_reset_failed', error, req, res, 'reset_password');
     res.status(500).json({ message: 'Unable to reset password right now. Please try again.' });
   }
 };

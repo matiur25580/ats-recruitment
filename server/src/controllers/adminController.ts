@@ -2,6 +2,7 @@
  * LEARNING NOTE: Admin-only platform metrics and audit evidence queries.
  * Audit exports are bounded, CSV-safe, and exclude actor email and untrusted request bodies.
  */
+import { logRequestError } from '../utils/safeLogger';
 import { Response } from 'express';
 import mongoose from 'mongoose';
 import User from '../models/User';
@@ -95,7 +96,7 @@ export const getAdminOverview = async (_req: AuthRequest, res: Response): Promis
       recentApplications,
     });
   } catch (error: unknown) {
-    console.error('Failed to load admin overview', error);
+    logRequestError('admin_overview_load_failed', error, _req, res, 'admin_overview');
     res.status(500).json({ message: 'Unable to load platform overview' });
   }
 };
@@ -126,7 +127,7 @@ export const getAuditLogs = async (req: AuthRequest, res: Response): Promise<voi
     ]);
     res.json({ items, pagination: { page: pageValue, limit: limitValue, total, totalPages: Math.ceil(total / limitValue) } });
   } catch (error: unknown) {
-    console.error('Failed to retrieve audit logs', error);
+    logRequestError('admin_audit_query_failed', error, req, res, 'query_audit_logs');
     res.status(500).json({ message: 'Unable to retrieve audit logs' });
   }
 };
@@ -169,7 +170,7 @@ export const exportAuditLogs = async (req: AuthRequest, res: Response): Promise<
     res.setHeader('X-Export-Truncated', String(truncated));
     res.send(csv);
   } catch (error: unknown) {
-    console.error('Failed to export audit logs', error);
+    logRequestError('admin_audit_export_failed', error, req, res, 'export_audit_logs');
     res.status(500).json({ message: 'Unable to export audit logs' });
   }
 };

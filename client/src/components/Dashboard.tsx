@@ -25,8 +25,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
     try {
       const { data } = await API.get('/jobs');
       setJobs(data.data);
-    } catch (err) {
-      console.error('Failed to fetch jobs', err);
+    } catch {
+      setMessage('Unable to load jobs right now. Please try again.');
     }
   };
 
@@ -73,8 +73,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
     try {
       const { data } = await API.get(`/applications/${jobId}`);
       setApplications(data.data);
-    } catch (err) {
-      console.error('Failed to fetch applications', err);
+    } catch {
+      setMessage('Unable to load applications right now. Please try again.');
     }
   };
 

@@ -19,7 +19,8 @@ export const requestLogger = (req: Request, res: Response, next: NextFunction): 
       event: 'http_request',
       requestId,
       method: req.method,
-      path: req.path,
+      // Route templates avoid logging dynamic path parameters or user-controlled URL values.
+      path: typeof req.route?.path === 'string' ? `${req.baseUrl}${req.route.path}` : 'unmatched',
       statusCode: res.statusCode,
       durationMs: Math.round(durationMs * 100) / 100,
     };

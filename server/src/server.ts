@@ -19,6 +19,7 @@ import AuditOutbox from './models/AuditOutbox';
 import AuditCheckpoint from './models/AuditCheckpoint';
 import { securityHeaders } from './middlewares/securityHeaders';
 import { errorHandler, notFoundHandler } from './middlewares/errorMiddleware';
+import { logSafeError } from './utils/safeLogger';
 
 dotenv.config();
 
@@ -121,7 +122,7 @@ export const startServer = async (): Promise<void> => {
 // Importing this module from tests must never start a listener or connect to production data.
 if (require.main === module) {
   startServer().catch((error: unknown) => {
-    console.error('Unable to start ATS backend', error);
+    logSafeError('server_start_failed', error, { operation: 'startup' });
     process.exit(1);
   });
 }

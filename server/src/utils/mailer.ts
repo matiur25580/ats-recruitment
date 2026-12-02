@@ -4,6 +4,7 @@
  */
 import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
+import { logSafeError } from './safeLogger';
 
 dotenv.config();
 
@@ -75,7 +76,7 @@ export const sendEmail = async (to: string, subject: string, text: string): Prom
       await transport.sendMail(mailOptions);
       return true;
     } catch (error) {
-      console.error(`Email delivery attempt ${attempt} failed`, error instanceof Error ? error.message : 'Unknown SMTP error');
+      logSafeError('email_delivery_failed', error, { operation: 'smtp_delivery', attempt: String(attempt) });
       if (attempt === 2) return false;
       await new Promise((resolve) => setTimeout(resolve, 300));
     }
