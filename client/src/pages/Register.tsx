@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, BriefcaseBusiness, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, Sparkles, UserRound } from 'lucide-react';
-import api from '../services/api';
+import api, { setAccessToken } from '../services/api';
 import toast from 'react-hot-toast';
 
 // Public registration intentionally creates candidate accounts only; never trust a role supplied by a browser.
@@ -22,8 +22,8 @@ const Register = () => {
     const loadingToast = toast.loading('Creating your account…');
     try {
       const response = await api.post('/auth/register', { name: formData.name.trim(), email: formData.email.trim(), password: formData.password });
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data));
+      setAccessToken(response.data.token);
+      localStorage.setItem('user', JSON.stringify({ _id: response.data._id, name: response.data.name, email: response.data.email, role: response.data.role }));
       toast.success('Your workspace is ready!', { id: loadingToast });
       navigate('/dashboard');
     } catch (error: any) {
