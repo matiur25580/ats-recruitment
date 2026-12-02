@@ -41,6 +41,10 @@ The session listing returns device user-agent and timestamps, not refresh-token 
 
 Password reset increments the account token version and revokes all active session records. Refresh also compares the session's stored token version with the current user record, providing a second invalidation check if a session-revocation write fails.
 
+## Deployment migration note
+
+The previous authentication design used long-lived bearer JWTs without persistent session IDs. Those legacy tokens are intentionally rejected by the new middleware. After deployment, existing users must sign in once to receive a session-bound access token and refresh cookie. Coordinate the frontend and API rollout so both versions are not mixed behind a live traffic split.
+
 ## Operational considerations
 
 - MongoDB must be available for login, refresh, session listing and protected API authorization.
