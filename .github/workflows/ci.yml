@@ -17,18 +17,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --eval 'db.adminCommand({ ping: 1 })'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     env:
-      MONGO_URI: mongodb://127.0.0.1:27017/hireflow_integration_test
+      MONGO_URI: mongodb://127.0.0.1:27017/hireflow_integration_test?replicaSet=rs0
       JWT_SECRET: integration-test-secret-at-least-32-characters
       CLOUDINARY_CLOUD_NAME: test-cloud
       CLOUDINARY_API_KEY: 123456789
@@ -57,6 +47,21 @@ jobs:
       - name: Check production smoke script syntax
         working-directory: server
         run: node --check scripts/production-smoke.cjs
+
+      - name: Start MongoDB replica set for transactional integration tests
+        run: |
+          docker run --detach --name hireflow-mongodb -p 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
+          for attempt in $(seq 1 30); do
+            if docker exec hireflow-mongodb mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' | grep -q 1; then break; fi
+            sleep 1
+          done
+          docker exec hireflow-mongodb mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
+          for attempt in $(seq 1 30); do
+            if docker exec hireflow-mongodb mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; then exit 0; fi
+            sleep 1
+          done
+          echo "MongoDB replica set did not become primary" >&2
+          exit 1
 
       - name: Test backend
         working-directory: server
@@ -97,3 +102,9 @@ jobs:
             client/playwright-report/
             client/test-results/
           if-no-files-found: ignore
+
+      - name: Stop MongoDB replica set
+        if: always()
+        run: |
+          docker logs hireflow-mongodb || true
+          docker rm --force hireflow-mongodb || true

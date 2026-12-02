@@ -1,7 +1,9 @@
-import mongoose from 'mongoose';
+import mongoose, { ClientSession } from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import AuditLog from '../models/AuditLog';
+import AuditOutbox from '../models/AuditOutbox';
 
-type AuditInput = {
+export type AuditInput = {
   actorId: mongoose.Types.ObjectId | string;
   action: string;
   entityType: string;
@@ -42,39 +44,153 @@ export const sanitizeAuditMetadata = (metadata?: Record<string, unknown>): Recor
   return output;
 };
 
-// Audit writes use majority acknowledgement and bounded retries. They remain deliberately
-// non-transactional: callers have already committed their business write, so failure is
-// surfaced through structured operational logs rather than a misleading HTTP failure.
-export const recordAuditEvent = async (input: AuditInput): Promise<boolean> => {
-  const event = {
+// The business write and its audit outbox event must share the same MongoDB transaction.
+export const withAuditTransaction = async <T>(work: (session: ClientSession) => Promise<T>): Promise<T> => {
+  const session = await mongoose.startSession();
+  let result: T | undefined;
+  try {
+    await session.withTransaction(async () => {
+      result = await work(session);
+    }, {
+      readConcern: { level: 'snapshot' },
+      writeConcern: { w: 'majority' },
+      readPreference: 'primary',
+    });
+    return result as T;
+  } finally {
+    await session.endSession();
+  }
+};
+
+export const enqueueAuditEvent = async (input: AuditInput, session: ClientSession): Promise<void> => {
+  await AuditOutbox.create([{
+    eventId: randomUUID(),
     actor: input.actorId,
     action: input.action.slice(0, 100),
     entityType: input.entityType.slice(0, 60),
     entityId: input.entityId,
     metadata: sanitizeAuditMetadata(input.metadata),
     ...(input.requestId ? { requestId: input.requestId.slice(0, 80) } : {}),
-  };
+    status: 'pending',
+    attempts: 0,
+    nextAttemptAt: new Date(),
+  }], { session });
+};
 
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
+const MAX_ATTEMPTS = 12;
+const LEASE_MS = 60_000;
+const BASE_RETRY_MS = 1_000;
+const MAX_RETRY_MS = 60 * 60 * 1_000;
+
+export type AuditDispatchResult = { delivered: number; retried: number; deadLettered: number };
+
+export const dispatchAuditOutboxBatch = async (limit = 25): Promise<AuditDispatchResult> => {
+  const result: AuditDispatchResult = { delivered: 0, retried: 0, deadLettered: 0 };
+  const workerId = randomUUID();
+  const now = new Date();
+
+  for (let index = 0; index < Math.max(1, Math.min(limit, 100)); index += 1) {
+    const event = await AuditOutbox.findOneAndUpdate(
+      {
+        $or: [
+          { status: 'pending', nextAttemptAt: { $lte: now } },
+          { status: 'processing', lockedAt: { $lte: new Date(now.getTime() - LEASE_MS) } },
+        ],
+      },
+      { $set: { status: 'processing', lockedAt: new Date(), lockedBy: workerId } },
+      { new: true, sort: { createdAt: 1 } },
+    );
+
+    if (!event) break;
+
     try {
-      await new AuditLog(event).save({ w: 'majority', wtimeout: 5_000 });
-      return true;
+      await new AuditLog({
+        eventId: event.eventId,
+        actor: event.actor,
+        action: event.action,
+        entityType: event.entityType,
+        entityId: event.entityId,
+        metadata: event.metadata,
+        ...(event.requestId ? { requestId: event.requestId } : {}),
+        createdAt: event.createdAt,
+      }).save({ w: 'majority', wtimeout: 5_000 });
+      await AuditOutbox.updateOne(
+        { _id: event._id, status: 'processing', lockedBy: workerId },
+        { $set: { status: 'delivered', deliveredAt: new Date() }, $unset: { lockedAt: 1, lockedBy: 1, lastErrorCode: 1 } },
+      );
+      result.delivered += 1;
     } catch (error) {
-      if (attempt === 3) {
-        console.error(JSON.stringify({
-          level: 'error',
-          event: 'audit_persistence_failed',
-          action: event.action,
-          entityType: event.entityType,
-          entityId: String(event.entityId),
-          requestId: event.requestId,
-          attempts: attempt,
-          error: error instanceof Error ? error.message.slice(0, 300) : 'Unknown error',
-        }));
-        return false;
+      // A duplicate eventId means a previous worker inserted the audit row but crashed
+      // before acknowledging the outbox item. Treat this as successful, idempotent delivery.
+      if (error && typeof error === 'object' && 'code' in error && error.code === 11000) {
+        await AuditOutbox.updateOne(
+          { _id: event._id, status: 'processing', lockedBy: workerId },
+          { $set: { status: 'delivered', deliveredAt: new Date() }, $unset: { lockedAt: 1, lockedBy: 1, lastErrorCode: 1 } },
+        );
+        result.delivered += 1;
+        continue;
       }
-      await new Promise((resolve) => setTimeout(resolve, attempt * 100));
+
+      const attempts = event.attempts + 1;
+      const deadLetter = attempts >= MAX_ATTEMPTS;
+      const backoff = Math.min(BASE_RETRY_MS * (2 ** Math.min(attempts - 1, 12)), MAX_RETRY_MS);
+      const errorCode = error && typeof error === 'object' && 'code' in error
+        ? String(error.code).slice(0, 80)
+        : error instanceof Error ? error.name.slice(0, 80) : 'UnknownError';
+
+      await AuditOutbox.updateOne(
+        { _id: event._id, status: 'processing', lockedBy: workerId },
+        {
+          $set: {
+            status: deadLetter ? 'dead' : 'pending',
+            attempts,
+            nextAttemptAt: new Date(Date.now() + backoff),
+            lastErrorCode: errorCode,
+          },
+          $unset: { lockedAt: 1, lockedBy: 1 },
+        },
+      );
+      if (deadLetter) {
+        result.deadLettered += 1;
+        console.error(JSON.stringify({ level: 'error', event: 'audit_outbox_dead_lettered', eventId: event.eventId, action: event.action, attempts }));
+      } else {
+        result.retried += 1;
+      }
     }
   }
-  return false;
+  return result;
+};
+
+let workerTimer: NodeJS.Timeout | undefined;
+let workerRunning = false;
+
+export const startAuditOutboxWorker = (intervalMs = 2_000): (() => void) => {
+  if (workerTimer) return () => stopAuditOutboxWorker();
+  const tick = async (): Promise<void> => {
+    if (workerRunning || mongoose.connection.readyState !== 1) return;
+    workerRunning = true;
+    try {
+      const result = await dispatchAuditOutboxBatch();
+      if (result.deadLettered > 0) {
+        console.error(JSON.stringify({ level: 'error', event: 'audit_outbox_batch_dead_lettered', count: result.deadLettered }));
+      }
+    } catch (error) {
+      console.error(JSON.stringify({
+        level: 'error',
+        event: 'audit_outbox_dispatch_failed',
+        error: error instanceof Error ? error.name : 'UnknownError',
+      }));
+    } finally {
+      workerRunning = false;
+    }
+  };
+  void tick();
+  workerTimer = setInterval(() => { void tick(); }, intervalMs);
+  workerTimer.unref();
+  return () => stopAuditOutboxWorker();
+};
+
+export const stopAuditOutboxWorker = (): void => {
+  if (workerTimer) clearInterval(workerTimer);
+  workerTimer = undefined;
 };

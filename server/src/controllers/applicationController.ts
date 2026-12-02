@@ -11,7 +11,7 @@ import cloudinary from '../config/cloudinary';
 import { analyzeResumeWithAI } from '../utils/aiService';
 import { sendEmail } from '../utils/mailer'; // ইমেইল ফাংশন ইম্পোর্ট
 import { isValidPdfBuffer } from '../utils/validation';
-import { recordAuditEvent } from '../utils/audit';
+import { enqueueAuditEvent, withAuditTransaction } from '../utils/audit';
 
 const uploadToCloudinary = (fileBuffer: Buffer): Promise<{ public_id: string }> => {
   return new Promise((resolve, reject) => {
@@ -66,9 +66,11 @@ export const applyForJob = async (req: AuthRequest, res: Response): Promise<void
       statusHistory: [{ status: 'Pending', changedBy: req.user!._id, changedAt: new Date() }],
     });
 
-    await application.save();
+    await withAuditTransaction(async (session) => {
+      await application.save({ session });
+      await enqueueAuditEvent({ actorId: req.user!._id, action: 'application.submitted', entityType: 'Application', entityId: application._id, metadata: { jobId: job._id }, requestId: req.header('x-request-id') }, session);
+    });
     uploadedPublicId = undefined;
-    await recordAuditEvent({ actorId: req.user!._id, action: 'application.submitted', entityType: 'Application', entityId: application._id, metadata: { jobId: job._id }, requestId: req.header('x-request-id') });
 
     // রিক্রুটারকে ইমেইল পাঠানো
     const recruiter = job.recruiter as any;
@@ -183,38 +185,52 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response): 
     const status = requestedStatus as typeof allowedStatuses[number];
     
     // populate('job') এবং populate('candidate') দুটোই করা হচ্ছে মেইল পাঠানোর জন্য
-    const application = await Application.findById(appId).populate('job').populate('candidate', 'email name');
-    if (!application) { res.status(404).json({ message: 'Application not found' }); return; }
-    
-    const job = application.job as any;
-    if (!job) { res.status(404).json({ message: 'Job not found' }); return; }
-    if (job.recruiter.toString() !== req.user!._id.toString()) { res.status(403).json({ message: 'Not authorized' }); return; }
-
-    // Repeated requests are idempotent: do not create duplicate audit entries or send duplicate emails.
-    if (application.status === status) {
-      res.json({ message: 'Application already has this status', application });
+    const result = await withAuditTransaction(async (session) => {
+      const application = await Application.findById(appId).session(session).populate('job').populate('candidate', 'email name');
+      if (!application) return { error: 'not_found' as const };
+      const job = application.job as any;
+      if (!job) return { error: 'job_not_found' as const };
+      if (job.recruiter.toString() !== req.user!._id.toString()) return { error: 'forbidden' as const };
+      if (application.status === status) return { error: 'unchanged' as const, application };
+      const allowedTransitions: Record<typeof status, readonly string[]> = {
+        Pending: [],
+        Reviewed: ['Pending'],
+        Accepted: ['Pending', 'Reviewed'],
+        Rejected: ['Pending', 'Reviewed'],
+      };
+      if (!allowedTransitions[status].includes(application.status)) {
+        return { error: 'invalid_transition' as const, previousStatus: application.status };
+      }
+      const previousStatus = application.status;
+      application.status = status;
+      application.statusHistory.push({ status, changedBy: req.user!._id, changedAt: new Date() });
+      await application.save({ session });
+      await enqueueAuditEvent({ actorId: req.user!._id, action: 'application.status_changed', entityType: 'Application', entityId: application._id, metadata: { from: previousStatus, to: status }, requestId: req.header('x-request-id') }, session);
+      return { application, job, candidate: application.candidate as any };
+    });
+    if ('error' in result) {
+      if (result.error === 'unchanged') {
+        res.json({ message: 'Application already has this status', application: result.application });
+        return;
+      }
+      const errors = {
+        not_found: [404, 'Application not found'],
+        job_not_found: [404, 'Job not found'],
+        forbidden: [403, 'Not authorized'],
+      } as const;
+      if (result.error === 'invalid_transition') {
+        res.status(409).json({ message: `Cannot change application status from ${result.previousStatus} to ${status}` });
+        return;
+      }
+      const [statusCode, message] = errors[result.error as keyof typeof errors];
+      res.status(statusCode).json({ message });
       return;
     }
-
-    const allowedTransitions: Record<typeof status, readonly string[]> = {
-      Pending: [],
-      Reviewed: ['Pending'],
-      Accepted: ['Pending', 'Reviewed'],
-      Rejected: ['Pending', 'Reviewed'],
-    };
-    if (!allowedTransitions[status].includes(application.status)) {
-      res.status(409).json({ message: `Cannot change application status from ${application.status} to ${status}` });
-      return;
-    }
-
-    const previousStatus = application.status;
-    application.status = status;
-    application.statusHistory.push({ status, changedBy: req.user!._id, changedAt: new Date() });
-    await application.save();
-    await recordAuditEvent({ actorId: req.user!._id, action: 'application.status_changed', entityType: 'Application', entityId: application._id, metadata: { from: previousStatus, to: status }, requestId: req.header('x-request-id') });
+    const application = result.application;
+    const job = result.job;
 
     // ক্যান্ডিডেটকে ইমেইল পাঠানো
-    const candidate = application.candidate as any;
+    const candidate = result.candidate;
     if (candidate && candidate.email) {
       let emailText = `Hello ${candidate.name},\n\nYour application for the job "${job.title}" has been updated.`;
       if (status === 'Accepted') emailText += `\n\n🎉 Congratulations! The recruiter has ACCEPTED your application. They will contact you soon.`;
@@ -263,10 +279,28 @@ export const addRecruiterNote = async (req: AuthRequest, res: Response): Promise
     if (job.recruiter.toString() !== req.user!._id.toString()) {
       res.status(403).json({ message: 'Not authorized to add notes to this application' }); return;
     }
-    application.recruiterNotes.push({ author: req.user!._id, note: note.trim(), createdAt: new Date() });
-    await application.save();
-    await recordAuditEvent({ actorId: req.user!._id, action: 'application.note_added', entityType: 'Application', entityId: application._id, metadata: {}, requestId: req.header('x-request-id') });
-    res.status(201).json({ message: 'Recruiter note added', notes: application.recruiterNotes });
+    const result = await withAuditTransaction(async (session) => {
+      const current = await Application.findById(req.params.appId).session(session);
+      if (!current) return { error: 'not_found' as const };
+      const currentJob = await Job.findById(current.job).select('recruiter').session(session);
+      if (!currentJob) return { error: 'job_not_found' as const };
+      if (currentJob.recruiter.toString() !== req.user!._id.toString()) return { error: 'forbidden' as const };
+      current.recruiterNotes.push({ author: req.user!._id, note: note.trim(), createdAt: new Date() });
+      await current.save({ session });
+      await enqueueAuditEvent({ actorId: req.user!._id, action: 'application.note_added', entityType: 'Application', entityId: current._id, metadata: {}, requestId: req.header('x-request-id') }, session);
+      return { application: current };
+    });
+    if ('error' in result) {
+      const errors = {
+        not_found: [404, 'Application not found'],
+        job_not_found: [404, 'Job not found'],
+        forbidden: [403, 'Not authorized to add notes to this application'],
+      } as const;
+      const [statusCode, message] = errors[result.error as keyof typeof errors];
+      res.status(statusCode).json({ message });
+      return;
+    }
+    res.status(201).json({ message: 'Recruiter note added', notes: result.application.recruiterNotes });
   } catch (error: unknown) {
     console.error('Failed to add recruiter note', error);
     res.status(500).json({ message: 'Unable to add recruiter note' });
