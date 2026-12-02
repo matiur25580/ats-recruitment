@@ -23,3 +23,5 @@ Authentication endpoints retain the existing additional limit of 10 requests per
 ## Operational notes
 
 The fixed-window counters expire through the existing MongoDB TTL index on RateLimitBucket. Monitor api_rate_limit_unavailable structured log events and database health. If traffic patterns require different quotas, update the policy constants and integration tests together. These controls reduce abuse; they are not a substitute for WAF/DDoS protection, malware scanning, or provider-side quotas.
+
+Fixed-window counters can permit a short burst across a window boundary. If traffic patterns require smoother shaping, evaluate a token-bucket or sliding-window policy while retaining shared atomic storage and the same identity dimensions.
