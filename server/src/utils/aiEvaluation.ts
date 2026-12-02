@@ -7,7 +7,7 @@ export interface ValidatedResumeAnalysis {
   aiSummary: string;
 }
 
-const PROTECTED_ATTRIBUTE_PATTERN = /\b(?:age|young|older|elderly|date of birth|birth date|gender|sex|male|female|man|woman|nonbinary|transgender|sexual orientation|race|ethnicity|caste|religion|faith|marital status|pregnan(?:t|cy)|disability|national origin|nationality|citizenship|political affiliation|political belief)\b/i;
+const PROTECTED_ATTRIBUTE_PATTERN = /\b(?:age|young|older|elderly|date of birth|birth date|gender|sex|male|female|man|woman|nonbinary|transgender|sexual orientation|race|ethnicity|caste|religion|faith|marital status|pregnan(?:t|cy)|disability|national origin|nationality|citizenship|political affiliation|political belief|young|older|elderly|male|female|man|woman|nonbinary|transgender)\b/i;
 
 const SENSITIVE_LABEL_PATTERN = /^\s*(?:name|full name|date of birth|birth date|place of birth|birthplace|dob|age|gender|sex|pronouns?|marital status|religion|caste|race|ethnicity|national origin|nationality|citizenship|disability|photo(?:graph)?|address|phone(?: number)?|mobile|email)\s*[:：-].*$/i;
 
