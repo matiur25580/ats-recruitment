@@ -20,9 +20,16 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+const withCrossTabRefreshLock = <T>(work: () => Promise<T>): Promise<T> => {
+  const lockManager = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { locks?: { request: <R>(name: string, callback: () => Promise<R>) => Promise<R> } }).locks
+    : undefined;
+  return lockManager ? lockManager.request('hireflow-session-refresh', work) : work();
+};
+
 export const refreshAccessToken = (): Promise<{ token: string; user: unknown }> => {
   if (!refreshPromise) {
-    refreshPromise = api.post('/auth/refresh')
+    refreshPromise = withCrossTabRefreshLock(() => api.post('/auth/refresh'))
       .then((response) => {
         const token = response.data?.token;
         if (typeof token !== 'string') throw new Error('Refresh response did not include an access token');
