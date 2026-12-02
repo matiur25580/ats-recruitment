@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { IUser } from '../models/User';
 import Session from '../models/Session';
 import generateToken from './generateToken';
+import { recordAuditEvent } from './audit';
 
 export const REFRESH_COOKIE_NAME = 'hireflow_session';
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -38,6 +39,7 @@ export const issueSession = async (user: IUser, req: Request, res: Response) => 
     expiresAt,
     absoluteExpiresAt,
   });
+  await recordAuditEvent({ actorId: user._id, action: 'auth.session_created', entityType: 'Session', entityId: session._id, metadata: { expiresAt, absoluteExpiresAt }, requestId: req.header('x-request-id') });
   res.cookie(REFRESH_COOKIE_NAME, `${session.id}.${rawRefreshToken}`, refreshCookieOptions());
   return {
     token: generateToken(user._id.toString(), user.tokenVersion || 0, session.id),
