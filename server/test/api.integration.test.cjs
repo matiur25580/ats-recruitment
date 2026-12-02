@@ -494,10 +494,10 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       const auditResponse = await request('/api/admin/audit-logs?page=1&limit=5', { headers: bearer(login.body.token) });
       assert.equal(auditResponse.response.status, 200);
       assert.ok(auditResponse.body.pagination.total >= 3);
-      assert.ok(auditResponse.body.items.some((entry) => entry.action === 'application.status_changed'));
       assert.equal(Object.hasOwn(auditResponse.body.items[0] || {}, 'requestBody'), false);
 
       for (const action of [
+        'application.status_changed',
         'auth.session_created',
         'auth.session_refreshed',
         'auth.session_refresh_replay_detected',
