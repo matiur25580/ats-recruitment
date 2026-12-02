@@ -2,6 +2,7 @@ import mongoose, { ClientSession } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import AuditLog from '../models/AuditLog';
 import AuditOutbox from '../models/AuditOutbox';
+import { logSafeError } from './safeLogger';
 
 export type AuditInput = {
   actorId: mongoose.Types.ObjectId | string;
@@ -175,11 +176,7 @@ export const startAuditOutboxWorker = (intervalMs = 2_000): (() => void) => {
         console.error(JSON.stringify({ level: 'error', event: 'audit_outbox_batch_dead_lettered', count: result.deadLettered }));
       }
     } catch (error) {
-      console.error(JSON.stringify({
-        level: 'error',
-        event: 'audit_outbox_dispatch_failed',
-        error: error instanceof Error ? error.name : 'UnknownError',
-      }));
+      logSafeError('audit_outbox_dispatch_failed', error, { operation: 'audit_outbox_dispatch' });
     } finally {
       workerRunning = false;
     }
