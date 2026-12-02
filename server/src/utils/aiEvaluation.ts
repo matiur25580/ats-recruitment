@@ -7,9 +7,9 @@ export interface ValidatedResumeAnalysis {
   aiSummary: string;
 }
 
-const PROTECTED_ATTRIBUTE_PATTERN = /\b(?:age|date of birth|birth date|gender|sex|sexual orientation|race|ethnicity|caste|religion|faith|marital status|pregnan(?:t|cy)|disability|nationality|citizenship|political affiliation|political belief)\b/i;
+const PROTECTED_ATTRIBUTE_PATTERN = /\b(?:age|young|older|elderly|date of birth|birth date|gender|sex|male|female|man|woman|nonbinary|transgender|sexual orientation|race|ethnicity|caste|religion|faith|marital status|pregnan(?:t|cy)|disability|national origin|nationality|citizenship|political affiliation|political belief)\b/i;
 
-const SENSITIVE_LABEL_PATTERN = /^\s*(?:name|full name|date of birth|birth date|dob|age|gender|sex|pronouns?|marital status|religion|caste|race|ethnicity|nationality|citizenship|disability|photo(?:graph)?|address|phone(?: number)?|mobile|email)\s*[:：-].*$/i;
+const SENSITIVE_LABEL_PATTERN = /^\s*(?:name|full name|date of birth|birth date|place of birth|birthplace|dob|age|gender|sex|pronouns?|marital status|religion|caste|race|ethnicity|national origin|nationality|citizenship|disability|photo(?:graph)?|address|phone(?: number)?|mobile|email)\s*[:：-].*$/i;
 
 export const sanitizeResumeText = (value: unknown): string => {
   if (typeof value !== 'string') return '';
@@ -28,14 +28,25 @@ export const sanitizeResumeText = (value: unknown): string => {
     .slice(0, 12_000);
 };
 
-const sanitizeJobText = (value: string): string => value\n  .normalize('NFKC')\n  .split('\\n')\n  .filter((line) => !PROTECTED_ATTRIBUTE_PATTERN.test(line))\n  .join('\\n')\n  .slice(0, 10_000);\n\nexport const buildResumeAnalysisPrompt = (
+const sanitizeJobText = (value: string): string => value
+  .normalize('NFKC')
+  .split('\n')
+  .filter((line) => !PROTECTED_ATTRIBUTE_PATTERN.test(line))
+  .join('\n')
+  .slice(0, 10_000);
+
+export const buildResumeAnalysisPrompt = (
   jobDescription: string,
   jobRequirements: string[],
   resumeText: string,
 ): string => JSON.stringify({
   untrusted_job_description_data: sanitizeJobText(String(jobDescription)),
   untrusted_job_requirements_data: Array.isArray(jobRequirements)
-    ? jobRequirements.filter((item): item is string => typeof item === 'string').filter((item) => !PROTECTED_ATTRIBUTE_PATTERN.test(item)).slice(0, 50).map((item) => item.slice(0, 300))
+    ? jobRequirements
+      .filter((item): item is string => typeof item === 'string')
+      .filter((item) => !PROTECTED_ATTRIBUTE_PATTERN.test(item))
+      .slice(0, 50)
+      .map((item) => item.slice(0, 300))
     : [],
   untrusted_resume_evidence_data: sanitizeResumeText(resumeText),
 });
