@@ -16,6 +16,7 @@ import { requestLogger } from './middlewares/requestLogger';
 import { startAuditOutboxWorker, stopAuditOutboxWorker } from './utils/audit';
 import AuditLog from './models/AuditLog';
 import AuditOutbox from './models/AuditOutbox';
+import AuditCheckpoint from './models/AuditCheckpoint';
 import { securityHeaders } from './middlewares/securityHeaders';
 import { errorHandler, notFoundHandler } from './middlewares/errorMiddleware';
 
@@ -96,7 +97,7 @@ export const startServer = async (): Promise<void> => {
     await mongoose.disconnect();
     throw new Error('MongoDB replica set or sharded-cluster topology is required for transactional audit outbox');
   }
-  await Promise.all([AuditLog.init(), AuditOutbox.init()]);
+  await Promise.all([AuditLog.init(), AuditOutbox.init(), AuditCheckpoint.init()]);
   console.log('MongoDB connected successfully with transaction support');
   startAuditOutboxWorker();
 

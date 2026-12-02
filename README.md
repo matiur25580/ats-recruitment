@@ -10,7 +10,6 @@
 [![Node.js](https://img.shields.io/badge/Node.js-22-43853d?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![MongoDB](https://img.shields.io/badge/Database-MongoDB-47a248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 
-[**Live Demo**](https://ats-recruitment-system-nu.vercel.app) · [**Deployment Guide**](DEPLOYMENT.md) · [**Learning & Interview Guide**](docs/PROJECT_LEARNING_GUIDE.md)
 
 </div>
 
@@ -146,6 +145,9 @@ MONGO_URI=mongodb://127.0.0.1:27017/ats_recruitment
 JWT_SECRET=replace_with_a_random_secret_at_least_32_characters_long
 CORS_ORIGIN=http://localhost:5173
 
+# Optional: required to create and verify signed audit integrity checkpoints (32+ random bytes)
+AUDIT_INTEGRITY_KEY=
+
 # Required only for private resume upload and delivery
 CLOUDINARY_CLOUD_NAME=
 CLOUDINARY_API_KEY=
@@ -280,7 +282,10 @@ Cloudinary, SMTP, and Gemini provider calls are not treated as live checks in no
 - Job listings support server-side pagination and search, with public filters for job type, experience level, and location.
 - Recruiter job lists support status filtering.
 - Recruiter applicant lists support pagination, candidate name/email or cover-letter search, and application status filtering.
-- Admin audit logs support pagination and optional `action` and `entityType` filters.
+- Admin audit logs support pagination, exact filters, bounded literal search, and safe CSV evidence export.
+- Administrators can create HMAC-SHA256 checkpoints for bounded UTC audit ranges and verify the current records against the signed digest.
+- Admin compliance reports summarize audit event volumes by action, entity type, and UTC day without exposing actor identities or event metadata.
+- Audit evidence retention, legal-hold handling, key custody, and integrity limitations are documented in [the audit retention policy](docs/AUDIT_RETENTION_POLICY.md).
 - Audit events cover job creation/updates/status changes, application submissions/status changes, and recruiter notes. Safe metadata is recorded—not resume bytes, credentials, or request bodies.
 - SMTP supports Gmail or a generic provider. Notification delivery retries once; a failed notification does not roll back a saved application or status change.
 

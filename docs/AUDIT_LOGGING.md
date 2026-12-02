@@ -109,3 +109,16 @@ The admin dashboard provides an audit explorer backed by `GET /api/admin/audit-l
 Administrators can export the same filtered result set through `GET /api/admin/audit-logs/export`. The CSV export is capped at the 5,000 newest matching records and exposes `X-Export-Truncated` when additional matching records were not included. CSV fields are quoted and spreadsheet formula prefixes are neutralized. Actor email addresses are excluded; exports include actor ID, display name/role, action, entity type/ID, timestamp, correlation ID, and sanitized metadata. Responses use `Cache-Control: no-store`.
 
 Treat exported audit evidence as sensitive operational data. Store it only in approved access-controlled locations, share it on a need-to-know basis, and follow the organization's retention policy. CSV export is not a cryptographically signed or tamper-proof evidence package; use protected database backups and independent immutable storage where stronger integrity controls are required.
+
+
+## Signed integrity checkpoints and compliance reports
+
+Administrators can create a signed checkpoint with `POST /api/admin/audit-checkpoints` and a JSON body containing `from` and `to` ISO-8601 timestamps. The range is interpreted as UTC instants, limited to 31 days, and capped at 50,000 audit events. The endpoint returns HTTP 413 when the cap is exceeded. Each checkpoint stores the exact range, event count, deterministic SHA-256 digest, HMAC-SHA256 signature, algorithm/version, and creating administrator. The checkpoint model is append-only through Mongoose application operations.
+
+The digest covers each event's MongoDB ID, event ID, actor ID, action, entity type, entity ID, canonicalized metadata, request correlation ID, and creation timestamp, in ascending `(createdAt, _id)` order. Object keys in nested metadata are sorted before hashing so semantically identical documents do not depend on key insertion order. Verification uses `GET /api/admin/audit-checkpoints/:checkpointId/verify`; it recomputes the digest over the original date range and checks the HMAC signature with `AUDIT_INTEGRITY_KEY`.
+
+Set `AUDIT_INTEGRITY_KEY` to a randomly generated secret of at least 32 bytes in the runtime secret manager. It must not be committed or stored in the same database as the checkpoints. If it is missing or too short, checkpoint creation and verification return HTTP 503. The current implementation supports version 1 and one active key; preserve old keys securely before rotation if historical verification is required.
+
+`GET /api/admin/audit-compliance-report?from=<ISO>&to=<ISO>` provides a bounded (maximum 90-day) aggregate report with counts by action, entity type, and UTC day. It intentionally excludes actors and event metadata and is not a legal compliance determination.
+
+A checkpoint proves that the current records in its range match the signed digest at verification time, assuming the signing key remains protected. It does not detect tampering that predates checkpoint creation, prevent privileged database operators from changing both records and checkpoint storage, or provide a continuously replicated ledger. Export or copy checkpoint evidence to an independent security boundary for stronger assurance. See [AUDIT_RETENTION_POLICY.md](AUDIT_RETENTION_POLICY.md) for retention, legal-hold, and evidence-handling guidance.
