@@ -250,6 +250,10 @@ CLOUDINARY_API_SECRET=
 # Optional: AI resume analysis
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_REQUEST_TIMEOUT_MS=12000
+GEMINI_MAX_ATTEMPTS=2
+GEMINI_RETRY_BASE_DELAY_MS=250
+GEMINI_MAX_CONCURRENT_REQUESTS=3
 
 # Optional: email notifications
 EMAIL_USER=
@@ -381,6 +385,7 @@ Cloudinary, SMTP, and Gemini provider calls are not treated as live checks in no
 - Admin compliance reports summarize audit event volumes by action, entity type, and UTC day without exposing actor identities or event metadata.
 - Audit evidence retention, legal-hold handling, key custody, and integrity limitations are documented in [the audit retention policy](docs/AUDIT_RETENTION_POLICY.md).
 - Structured operational logging, request correlation, and sensitive-data redaction are documented in the [operational logging review](docs/OPERATIONAL_LOGGING_REVIEW.md).
+- Gemini timeout, retry-budget, and admin-only provider metrics behavior are documented in [AI provider reliability](docs/AI_PROVIDER_RELIABILITY.md).
 - Audit events cover job creation/updates/status changes, application submissions/status changes, and recruiter notes. Safe metadata is recorded—not resume bytes, credentials, or request bodies.
 - SMTP supports Gmail or a generic provider. Notification delivery retries once; a failed notification does not roll back a saved application or status change.
 

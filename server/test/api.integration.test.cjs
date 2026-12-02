@@ -185,6 +185,8 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
 
       const candidateAdminAccess = await request('/api/admin/overview', { headers: bearer(candidateToken) });
       assert.equal(candidateAdminAccess.response.status, 403);
+      const candidateAiMetricsAccess = await request('/api/admin/ai-provider-metrics', { headers: bearer(candidateToken) });
+      assert.equal(candidateAiMetricsAccess.response.status, 403);
 
       const candidateCreate = await request('/api/jobs', {
         method: 'POST', headers: bearer(candidateToken),
@@ -589,6 +591,20 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
         method: 'POST', body: JSON.stringify({ email: admin.email, password: 'StrongPass123!' }),
       });
       assert.equal(login.response.status, 200);
+      const recruiterMetricsDenied = await request('/api/admin/ai-provider-metrics', { headers: bearer(recruiterToken) });
+      assert.equal(recruiterMetricsDenied.response.status, 403);
+
+      const aiMetricsResponse = await request('/api/admin/ai-provider-metrics', { headers: bearer(login.body.token) });
+      assert.equal(aiMetricsResponse.response.status, 200);
+      assert.equal(aiMetricsResponse.response.headers.get('cache-control'), 'no-store');
+      assert.equal(aiMetricsResponse.body.scope, 'process-local');
+      assert.equal(typeof aiMetricsResponse.body.metrics.requests, 'number');
+      assert.equal(typeof aiMetricsResponse.body.metrics.timeouts, 'number');
+      assert.equal(typeof aiMetricsResponse.body.metrics.retries, 'number');
+      assert.ok(Date.parse(aiMetricsResponse.body.metrics.observedSince));
+      assert.equal(Object.hasOwn(aiMetricsResponse.body.metrics, 'resumeText'), false);
+      assert.equal(Object.hasOwn(aiMetricsResponse.body.metrics, 'prompt'), false);
+      assert.equal(Object.hasOwn(aiMetricsResponse.body.config, 'apiKey'), false);
       const auditResponse = await request('/api/admin/audit-logs?page=1&limit=5', { headers: bearer(login.body.token) });
       assert.equal(auditResponse.response.status, 200);
       assert.ok(auditResponse.body.pagination.total >= 3);

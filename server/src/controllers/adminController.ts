@@ -10,6 +10,7 @@ import Job from '../models/Job';
 import Application from '../models/Application';
 import AuditLog from '../models/AuditLog';
 import { AuthRequest } from '../middlewares/authMiddleware';
+import { getAiProviderMetrics, getAiProviderReliabilityConfig } from '../utils/aiReliability';
 
 const MAX_AUDIT_EXPORT_ROWS = 5000;
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
@@ -99,6 +100,19 @@ export const getAdminOverview = async (_req: AuthRequest, res: Response): Promis
     logRequestError('admin_overview_load_failed', error, _req, res, 'admin_overview');
     res.status(500).json({ message: 'Unable to load platform overview' });
   }
+};
+
+// Admin-only process-local AI provider diagnostics. No prompts, resumes, identities, or provider payloads are exposed.
+export const getAiProviderObservability = (_req: AuthRequest, res: Response): void => {
+  const metrics = getAiProviderMetrics();
+  const config = getAiProviderReliabilityConfig();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    scope: 'process-local',
+    model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+    config,
+    metrics,
+  });
 };
 
 // Admin-only, paginated audit feed with validated exact filters and bounded text search.

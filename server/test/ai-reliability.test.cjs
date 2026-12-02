@@ -104,6 +104,34 @@ test('fails fast when the per-process provider concurrency ceiling is reached', 
   assert.equal(getAiProviderMetrics().inFlight, 0);
 });
 
+test('timeout attempts remain observable when a bounded retry later succeeds', async () => {
+  const before = getAiProviderMetrics();
+  let calls = 0;
+  const originalInfo = console.info;
+  console.info = () => {};
+  try {
+    const result = await runAiProviderRequest(async ({ timeout }) => {
+      assert.equal(timeout, 1200);
+      calls += 1;
+      if (calls === 1) {
+        const error = new Error('request timed out');
+        error.name = 'AbortError';
+        throw error;
+      }
+      return 'recovered';
+    }, config());
+    assert.equal(result, 'recovered');
+  } finally {
+    console.info = originalInfo;
+  }
+  const after = getAiProviderMetrics();
+  assert.equal(after.timeouts, before.timeouts + 1);
+  assert.equal(after.retries, before.retries + 1);
+  assert.equal(after.successes, before.successes + 1);
+  assert.equal(after.inFlight, 0);
+  assert.ok(Number.isFinite(Date.parse(after.observedSince)));
+});
+
 test('provider metrics expose counters only, never request payloads', async () => {
   const before = getAiProviderMetrics();
   await runAiProviderRequest(async () => 'private candidate content', config());
