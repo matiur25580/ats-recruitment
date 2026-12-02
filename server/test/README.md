@@ -44,9 +44,12 @@ Use a dedicated disposable test database. The integration suite drops that datab
 - Oversized resume files are rejected with HTTP 413 before Cloudinary storage; multipart field/part limits and per-process concurrency guard are enforced in middleware but still need dedicated load/abuse testing
 - Application status history, idempotent updates, allowed transitions, and candidate write denial
 - AI matching preprocessing and output validation: personal/demographic field minimization, bounded untrusted prompt data, injection-like fixtures, strict JSON schema, and protected-attribute summary rejection
+- Gemini provider reliability: bounded per-attempt timeout, retryable vs permanent error classification, maximum retry budget, per-process concurrency ceiling, and privacy-safe operational event counters
 
 Cloudinary is replaced with a deterministic SDK stub: tests exercise the upload controller, validation, persistence, authorization, URL generation and cleanup paths, but do not contact a real Cloudinary account or download a real remote file. SMTP retry behavior is tested with an injected fake transport; live delivery is not attempted. Gemini is not invoked against a live API, and the integration test uses a synthetic structurally valid one-page PDF fixture to verify graceful AI unavailability.
 
 Resume upload validation uses the installed `pdf-parse` v2 parser. Tests use a small synthetic one-page PDF generated in the test file; they do not include malware scanning or adversarial parser corpus coverage. The local concurrency ceiling is process-local and should be load-tested against the deployment's memory limits.
 
 The AI matching unit tests use synthetic fixtures only. They verify deterministic preprocessing and output validation, not statistical fairness or model behavior across real-world populations. A live provider evaluation and a governed fairness assessment remain separate operational activities.
+
+Gemini provider reliability tests use injected operations and synthetic errors. They verify bounded retry/timeout configuration and in-process concurrency behavior without calling Gemini. The concurrency ceiling is per Node.js process, and structured event counters are ephemeral; production-wide aggregation requires the deployment's metrics/logging platform.
