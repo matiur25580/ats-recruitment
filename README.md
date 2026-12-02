@@ -10,7 +10,6 @@
 [![Node.js](https://img.shields.io/badge/Node.js-22-43853d?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![MongoDB](https://img.shields.io/badge/Database-MongoDB-47a248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 
-[**Live Demo**](https://ats-recruitment-system-nu.vercel.app) · [**Deployment Guide**](DEPLOYMENT.md) · [**Learning & Interview Guide**](docs/PROJECT_LEARNING_GUIDE.md)
 
 </div>
 
