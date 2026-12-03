@@ -29,25 +29,33 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
     return;
   }
 
+  let decoded: string | JwtPayload;
   try {
-    const decoded = jwt.verify(match[1], secret, { issuer: 'hireflow-api', audience: 'hireflow-client' });
-    if (typeof decoded === 'string' || typeof (decoded as JwtPayload).id !== 'string') {
-      res.status(401).json({ message: 'Not authorized, invalid token' });
-      return;
-    }
+    decoded = jwt.verify(match[1], secret, { issuer: 'hireflow-api', audience: 'hireflow-client' });
+  } catch {
+    // Avoid logging token verification errors or token contents.
+    res.status(401).json({ message: 'Not authorized, token invalid or expired' });
+    return;
+  }
 
-    const user = await User.findById((decoded as JwtPayload).id).select('-password');
+  if (typeof decoded === 'string' || typeof decoded.id !== 'string') {
+    res.status(401).json({ message: 'Not authorized, invalid token' });
+    return;
+  }
+
+  try {
+    const user = await User.findById(decoded.id).select('-password');
     if (!user) {
       res.status(401).json({ message: 'Not authorized, user not found' });
       return;
     }
-    const tokenVersion = typeof (decoded as JwtPayload).tokenVersion === 'number' ? (decoded as JwtPayload).tokenVersion : 0;
+    const tokenVersion = typeof decoded.tokenVersion === 'number' ? decoded.tokenVersion : 0;
     if (tokenVersion !== (user.tokenVersion || 0)) {
       res.status(401).json({ message: 'Session expired. Please sign in again.' });
       return;
     }
 
-    const sessionId = (decoded as JwtPayload).sid;
+    const sessionId = decoded.sid;
     if (typeof sessionId !== 'string') {
       res.status(401).json({ message: 'Not authorized, session required' });
       return;
@@ -61,8 +69,7 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
     (req as AuthRequest).user = user;
     (req as AuthRequest).sessionId = sessionId;
     next();
-  } catch {
-    // Avoid logging token verification errors or token contents.
-    res.status(401).json({ message: 'Not authorized, token invalid or expired' });
+  } catch (error) {
+    next(error);
   }
 };
