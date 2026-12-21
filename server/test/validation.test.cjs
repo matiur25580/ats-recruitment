@@ -12,9 +12,13 @@ test('email validation rejects malformed addresses and whitespace', () => {
   }
 });
 
-test('password validation enforces the minimum length', () => {
-  assert.equal(isValidPassword('1234567'), false);
-  assert.equal(isValidPassword('12345678'), true);
+test('password validation enforces the 12-code-point minimum and 72-byte maximum', () => {
+  assert.equal(isValidPassword('12345678901'), false, '11 code points must be rejected');
+  assert.equal(isValidPassword('123456789012'), true, '12 code points must be accepted');
+  assert.equal(isValidPassword('a'.repeat(72)), true, 'the 72-byte bcrypt boundary must be accepted');
+  assert.equal(isValidPassword('a'.repeat(73)), false, 'passwords beyond 72 UTF-8 bytes must be rejected');
+  assert.equal(isValidPassword('অ'.repeat(24)), true, '24 Bengali code points fit exactly within 72 UTF-8 bytes');
+  assert.equal(isValidPassword('অ'.repeat(25)), false, 'multibyte passwords exceeding 72 UTF-8 bytes must be rejected');
 });
 
 test('PDF validation checks the file signature, not only the MIME type', () => {
