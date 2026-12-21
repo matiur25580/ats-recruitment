@@ -36,6 +36,42 @@ const publicUser = (user: IUser) => ({
   _id: user._id, name: user.name, email: user.email, role: user.role,
 });
 
+/**
+ * Revoke a session only when the presented refresh credential has already been
+ * rotated. The conditional update makes replay handling safe under concurrency:
+ * a stale request cannot revoke a session unless its token is in the used-token
+ * history and is no longer the current credential.
+ */
+const revokeReplayedRefreshToken = async (
+  sessionId: string,
+  userId: IUser['_id'],
+  presentedHash: string,
+  requestId?: string,
+): Promise<boolean> => withAuditTransaction(async (dbSession) => {
+  const revoked = await Session.findOneAndUpdate(
+    {
+      _id: sessionId,
+      user: userId,
+      revokedAt: null,
+      refreshTokenHash: { $ne: presentedHash },
+      usedRefreshTokenHashes: presentedHash,
+    },
+    { $set: { revokedAt: new Date() } },
+    { new: true, session: dbSession },
+  );
+  if (!revoked) return false;
+
+  await enqueueAuditEvent({
+    actorId: userId,
+    action: 'auth.session_refresh_replay_detected',
+    entityType: 'Session',
+    entityId: sessionId,
+    metadata: { outcome: 'session_revoked' },
+    requestId,
+  }, dbSession);
+  return true;
+});
+
 export const refreshSession = async (req: Request, res: Response): Promise<void> => {
   if (!hasTrustedOrigin(req)) {
     res.status(403).json({ message: 'Untrusted request origin' });
@@ -69,15 +105,12 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
     if (session.refreshTokenHash !== presentedHash) {
       if (session.usedRefreshTokenHashes.includes(presentedHash)) {
         // A previously rotated token has been replayed: revoke this session immediately.
-        await withAuditTransaction(async (dbSession) => {
-          const replayRevocation = await Session.findOneAndUpdate(
-            { _id: session._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { new: true, session: dbSession },
-          );
-          if (replayRevocation) await enqueueAuditEvent({
-            actorId: session.user, action: 'auth.session_refresh_replay_detected', entityType: 'Session', entityId: session._id,
-            metadata: { outcome: 'session_revoked' }, requestId: req.header('x-request-id'),
-          }, dbSession);
-        });
+        await revokeReplayedRefreshToken(
+          session.id,
+          session.user,
+          presentedHash,
+          req.header('x-request-id'),
+        );
       }
       clearRefreshCookie(res);
       res.status(401).json({ message: 'Session expired. Please sign in again.' });
@@ -87,24 +120,49 @@ export const refreshSession = async (req: Request, res: Response): Promise<void>
     const nextRefreshToken = randomBytes(48).toString('base64url');
     const nextHash = hashToken(nextRefreshToken);
     const now = new Date();
-    const rotated = await withAuditTransaction(async (dbSession) => {
-      const updated = await Session.findOneAndUpdate(
-        { _id: session._id, refreshTokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now }, absoluteExpiresAt: { $gt: now } },
-        {
-          $set: { refreshTokenHash: nextHash, lastUsedAt: now, expiresAt: new Date(Math.min(now.getTime() + SESSION_TTL_MS, session.absoluteExpiresAt.getTime())) },
-          $push: { usedRefreshTokenHashes: presentedHash },
-        },
-        { new: true, session: dbSession },
+    let rotated;
+    try {
+      rotated = await withAuditTransaction(async (dbSession) => {
+        const updated = await Session.findOneAndUpdate(
+          { _id: session._id, refreshTokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now }, absoluteExpiresAt: { $gt: now } },
+          {
+            $set: { refreshTokenHash: nextHash, lastUsedAt: now, expiresAt: new Date(Math.min(now.getTime() + SESSION_TTL_MS, session.absoluteExpiresAt.getTime())) },
+            $push: { usedRefreshTokenHashes: presentedHash },
+          },
+          { new: true, session: dbSession },
+        );
+        if (updated) await enqueueAuditEvent({
+          actorId: session.user, action: 'auth.session_refreshed', entityType: 'Session', entityId: session._id,
+          metadata: { outcome: 'rotated' }, requestId: req.header('x-request-id'),
+        }, dbSession);
+        return updated;
+      });
+    } catch (error) {
+      // A concurrent refresh may cause a MongoDB write conflict before the
+      // conditional update returns null. Re-check replay state before returning.
+      const replayRevoked = await revokeReplayedRefreshToken(
+        session.id,
+        session.user,
+        presentedHash,
+        req.header('x-request-id'),
       );
-      if (updated) await enqueueAuditEvent({
-        actorId: session.user, action: 'auth.session_refreshed', entityType: 'Session', entityId: session._id,
-        metadata: { outcome: 'rotated' }, requestId: req.header('x-request-id'),
-      }, dbSession);
-      return updated;
-    });
+      if (replayRevoked) {
+        clearRefreshCookie(res);
+        res.status(401).json({ message: 'Session expired. Please sign in again.' });
+        return;
+      }
+      throw error;
+    }
 
     if (!rotated) {
-      // A concurrent or replayed refresh lost the atomic rotation race; do not issue another credential.
+      // A stale concurrent request may lose the atomic rotation race after the
+      // winning request has already stored this credential in replay history.
+      await revokeReplayedRefreshToken(
+        session.id,
+        session.user,
+        presentedHash,
+        req.header('x-request-id'),
+      );
       clearRefreshCookie(res);
       res.status(401).json({ message: 'Session expired. Please sign in again.' });
       return;
