@@ -480,6 +480,67 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(replayAttempt.response.status, 401);
       const compromisedSession = await request('/api/profile', { headers: bearer(firstRefresh.body.token) });
       assert.equal(compromisedSession.response.status, 401);
+
+      await t.test('simultaneous reuse of a refresh token revokes the winning session', async () => {
+        const concurrentUser = await User.create({
+          name: 'Concurrent Replay User',
+          email: 'concurrent-replay.integration@example.test',
+          password: 'StrongPass123!',
+          role: 'candidate',
+        });
+        const concurrentLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email: concurrentUser.email, password: 'StrongPass123!' }),
+        });
+        assert.equal(concurrentLogin.response.status, 200);
+        const concurrentCookie = concurrentLogin.response.headers.get('set-cookie')?.split(';')[0];
+        assert.ok(concurrentCookie);
+        const parsedConcurrentCookie = parseRefreshCookie(
+          concurrentCookie.slice('hireflow_session='.length),
+        );
+        assert.ok(parsedConcurrentCookie);
+
+        const staleSession = await Session.findById(parsedConcurrentCookie.sessionId)
+          .select('+refreshTokenHash +usedRefreshTokenHashes');
+        assert.ok(staleSession);
+
+        // Force both requests to read the same pre-rotation snapshot. This makes
+        // the race deterministic instead of relying on network timing.
+        const originalFindById = Session.findById;
+        let staleReads = 0;
+        Session.findById = function (id, ...args) {
+          if (String(id) === parsedConcurrentCookie.sessionId && staleReads < 2) {
+            staleReads += 1;
+            return {
+              select: async () => Session.hydrate(staleSession.toObject()),
+            };
+          }
+          return originalFindById.call(this, id, ...args);
+        };
+
+        let concurrentResults;
+        try {
+          concurrentResults = await Promise.all([
+            request('/api/auth/refresh', { method: 'POST', headers: { Cookie: concurrentCookie } }),
+            request('/api/auth/refresh', { method: 'POST', headers: { Cookie: concurrentCookie } }),
+          ]);
+        } finally {
+          Session.findById = originalFindById;
+        }
+
+        assert.equal(staleReads, 2, 'both requests should start from the same stale session snapshot');
+        const successfulRefresh = concurrentResults.find((result) => result.response.status === 200);
+        const rejectedRefresh = concurrentResults.find((result) => result.response.status === 401);
+        assert.ok(successfulRefresh, 'one request may win the atomic refresh rotation');
+        assert.ok(rejectedRefresh, 'the simultaneous reuse must be rejected');
+
+        const revokedSession = await Session.findById(parsedConcurrentCookie.sessionId);
+        assert.ok(revokedSession?.revokedAt, 'the concurrent replay must revoke the session');
+        const invalidatedAccessToken = await request('/api/profile', {
+          headers: bearer(successfulRefresh.body.token),
+        });
+        assert.equal(invalidatedAccessToken.response.status, 401);
+      });
     });
 
     await t.test('password recovery uses one-time expiring tokens and revokes existing sessions', async () => {
