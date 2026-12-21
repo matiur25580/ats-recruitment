@@ -11,6 +11,7 @@ const { dispatchAuditOutboxBatch, enqueueAuditEvent, withAuditTransaction } = re
 const RateLimitBucket = require('../dist/models/RateLimitBucket').default;
 const Session = require('../dist/models/Session').default;
 const { hashToken, parseRefreshCookie } = require('../dist/utils/sessionService');
+const { isValidPassword } = require('../dist/utils/validation');
 const cloudinary = require('../dist/config/cloudinary').default;
 const mailer = require('../dist/utils/mailer');
 let capturedResetEmail = null;
@@ -100,7 +101,26 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       assert.equal(live.response.headers.get('referrer-policy'), 'no-referrer');
     });
 
-    await t.test('public registration always creates a candidate and login issues a usable token', async () => {
+    await t.test('public registration validates password length and always creates a candidate', async () => {
+      assert.equal(isValidPassword('Abcdefgh123!'), true, 'a 12-code-point passphrase should be accepted');
+      assert.equal(isValidPassword('a'.repeat(72)), true, 'the bcrypt 72-byte boundary should be accepted');
+      assert.equal(isValidPassword('a'.repeat(73)), false, 'passwords beyond bcrypt byte capacity must be rejected');
+      assert.equal(isValidPassword('অ'.repeat(25)), false, 'UTF-8 byte length must be used for multibyte passwords');
+      const shortPassword = await request('/api/auth/register', {
+        method: 'POST', body: JSON.stringify({ name: 'Short Password', email: 'short.password@example.test', password: 'Short123!' }),
+      });
+      assert.equal(shortPassword.response.status, 400);
+
+      const overlongPassword = await request('/api/auth/register', {
+        method: 'POST', body: JSON.stringify({ name: 'Long Password', email: 'long.password@example.test', password: 'a'.repeat(73) }),
+      });
+      assert.equal(overlongPassword.response.status, 400);
+
+      const multibyteOverlongPassword = await request('/api/auth/register', {
+        method: 'POST', body: JSON.stringify({ name: 'Unicode Password', email: 'unicode.password@example.test', password: 'অ'.repeat(25) }),
+      });
+      assert.equal(multibyteOverlongPassword.response.status, 400, 'UTF-8 byte limit must be enforced, not only JavaScript character count');
+
       const registered = await request('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({ name: 'Integration Candidate', email: 'candidate.integration@example.test', password: 'StrongPass123!', role: 'admin' }),
@@ -500,6 +520,15 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
       const resetToken = new URL(resetUrl).hash.slice(1).split('=')[1];
 
       const oldRefreshCookie = originalLogin.response.headers.get('set-cookie')?.split(';')[0];
+      const shortResetPassword = await request('/api/auth/reset-password', {
+        method: 'POST', body: JSON.stringify({ token: resetToken, password: 'Short123!' }),
+      });
+      assert.equal(shortResetPassword.response.status, 400);
+      const longResetPassword = await request('/api/auth/reset-password', {
+        method: 'POST', body: JSON.stringify({ token: resetToken, password: 'x'.repeat(73) }),
+      });
+      assert.equal(longResetPassword.response.status, 400);
+
       const reset = await request('/api/auth/reset-password', {
         method: 'POST', body: JSON.stringify({ token: resetToken, password: 'NewStrongPass123!' }),
       });
