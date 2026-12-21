@@ -37,7 +37,7 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
     }
 
     if (!isValidPassword(password)) {
-      res.status(400).json({ message: 'Password must be at least 8 characters long' });
+      res.status(400).json({ message: 'Password must contain at least 12 characters and no more than 72 UTF-8 bytes' });
       return;
     }
 
@@ -154,7 +154,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
     const token = typeof req.body?.token === 'string' ? req.body.token : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!token || !isValidPassword(password)) {
-      res.status(400).json({ message: 'A valid reset token and a password of at least 8 characters are required.' });
+      res.status(400).json({ message: 'A valid reset token and a password with at least 12 characters and no more than 72 UTF-8 bytes are required.' });
       return;
     }
 
