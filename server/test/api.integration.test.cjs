@@ -11,6 +11,7 @@ const { dispatchAuditOutboxBatch, enqueueAuditEvent, withAuditTransaction } = re
 const RateLimitBucket = require('../dist/models/RateLimitBucket').default;
 const Session = require('../dist/models/Session').default;
 const { hashToken, parseRefreshCookie } = require('../dist/utils/sessionService');
+const { isValidPassword } = require('../dist/utils/validation');
 const cloudinary = require('../dist/config/cloudinary').default;
 const mailer = require('../dist/utils/mailer');
 let capturedResetEmail = null;
@@ -101,6 +102,10 @@ test('MongoDB-backed API integration: auth, roles, job ownership, applications a
     });
 
     await t.test('public registration validates password length and always creates a candidate', async () => {
+      assert.equal(isValidPassword('Abcdefgh123!'), true, 'a 12-code-point passphrase should be accepted');
+      assert.equal(isValidPassword('a'.repeat(72)), true, 'the bcrypt 72-byte boundary should be accepted');
+      assert.equal(isValidPassword('a'.repeat(73)), false, 'passwords beyond bcrypt byte capacity must be rejected');
+      assert.equal(isValidPassword('অ'.repeat(25)), false, 'UTF-8 byte length must be used for multibyte passwords');
       const shortPassword = await request('/api/auth/register', {
         method: 'POST', body: JSON.stringify({ name: 'Short Password', email: 'short.password@example.test', password: 'Short123!' }),
       });
