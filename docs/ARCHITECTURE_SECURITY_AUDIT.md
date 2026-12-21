@@ -10,7 +10,7 @@
 
 Since the earlier review based on `d7c306759837717974b3e5239d6903a4e1ddc503`, HireFlow has materially improved its security posture. The current `main` includes generic login failures with a dummy bcrypt comparison, short-lived access tokens and refresh-session rotation/replay handling, session revocation, API security headers, shared MongoDB-backed route rate limits, bounded job fields, transactional audit outbox delivery, and signed audit checkpoints.
 
-The older review must not be used as a description of current code: several of its highest-priority findings have been addressed. Remaining priorities are PDF content safety and resource controls, AI fairness/evaluation and provenance, password policy, and consistent data-minimized operational logging.
+The older review must not be used as a description of current code: several of its highest-priority findings have been addressed. Remaining priorities are PDF content safety and resource controls, AI fairness/evaluation and provenance, and consistent data-minimized operational logging. The password boundary has since been strengthened to a 12-code-point minimum and a 72-byte UTF-8 maximum to avoid bcrypt truncation.
 
 ## Prior findings re-evaluated
 
@@ -24,7 +24,7 @@ The older review must not be used as a description of current code: several of i
 | HFS-06 PDF safety and in-memory upload pressure | **Improved; malware scanning remains open** | Both upload flows now share bounded multipart parsing (5 MiB, one file, bounded fields/parts), per-process concurrency control, PDF parser structural inspection, 50-page and 50,000-character limits, and a 5-second inspection deadline before remote storage/AI. These controls are not antivirus, do not sandbox the parser, and do not strictly cap parser-internal allocations. An isolated quarantine/scanning pipeline remains a production priority. |
 | HFS-07 Best-effort audit persistence | **Addressed for instrumented database operations** | Business writes and audit outbox intent share a MongoDB transaction; a worker retries delivery and uses an idempotent event projection. This depends on replica-set/sharded transaction support and does not make external side effects transactional. |
 | HFS-08 AI fairness/adversarial evaluation | **Open** | Prompt instructions and response-shape validation are not evidence of fairness, job relevance, robustness, or stable model behavior. No comprehensive evaluation corpus, fairness report, or independent validation was established by this source review. |
-| HFS-09 Password policy minimum length | **Open** | Shared validation currently accepts passwords with a minimum length of 8. Consider a longer passphrase-friendly minimum, a sensible maximum, and breached-password screening; coordinate registration/reset UI and migration behavior. |
+| HFS-09 Password policy minimum length | **Addressed in code; breached-password screening remains open** | Registration and password reset now require at least 12 Unicode code points and reject passwords exceeding bcrypt's 72-byte UTF-8 input boundary. Existing users can still sign in with their current password; the stricter rule applies when setting a new password. No breached-password screening is currently integrated. |
 | HFS-10 Error/log data minimization | **Partially addressed** | Request logging and audit metadata sanitization avoid many sensitive fields, and several auth paths log safe error messages. Some controller and AI/upload failure paths still log raw error objects; standardize redaction and structured error codes. |
 
 ## Current positive controls observed
@@ -51,9 +51,9 @@ The current implementation now performs structural parsing before storage, enfor
 
 Treat match scores as advisory only. Build a documented, representative evaluation set with job-relevance criteria, prompt-injection fixtures, repeatability checks, and review of subgroup performance where lawful and appropriate. Persist model/version and prompt/evaluation provenance if the product requires reproducibility. Make uncertainty and human-review expectations clear in the UI. Obtain qualified legal/privacy review before real-candidate use; this review does not assess compliance with employment or AI regulations.
 
-### 3. Password policy
+### 3. Password policy follow-up
 
-Current minimum is eight characters. Evaluate a 12-character passphrase-friendly minimum, sensible maximum length, breached-password screening, and consistent validation on registration and password reset. Do not introduce arbitrary composition rules or silently invalidate existing credentials without a migration plan.
+The API and registration/reset interfaces now enforce a 12-code-point minimum and a 72-byte UTF-8 maximum. Login remains backward-compatible for existing accounts. Consider breached-password screening as a separate enhancement; do not add arbitrary composition rules or silently invalidate existing credentials.
 
 ### 4. Structured operational logging
 
